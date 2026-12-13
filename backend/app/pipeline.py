@@ -97,7 +97,7 @@ def schedule(db, now=None, *, beat=False):
                 INSERT INTO jobs(slot,source_id,target,kind)
                 SELECT :slot,source_id,url,'notice'
                 FROM opportunities
-                WHERE source_id=:id AND state='published' AND deadline >= :day
+                WHERE source_id=:id AND ((state='published' AND deadline >= :day) OR state='date_review')
                   AND checked_at <= :now - interval '12 hours'
                 ORDER BY checked_at, id LIMIT 6
                 ON CONFLICT DO NOTHING
@@ -262,7 +262,8 @@ def persist(conn, job, source, final, media_type, body, fetched_at, title, lines
                 kind="index" if route == "sitemap-index" else "notice", depth=min(job["depth"]+1, 2))
     rating = assess(title, lines, html=media_type == "text/html",
                     primary=source["primary_source"], auto_publish=source["auto_publish"])
-    decision = rating.decision
+    state = "date_review" if rating.public_date_review else rating.decision
+    decision = state
     if rating.category:
         same_body = execute(conn, """
             SELECT o.id FROM opportunities o JOIN documents d ON d.id=o.document_id
@@ -271,9 +272,9 @@ def persist(conn, job, source, final, media_type, body, fetched_at, title, lines
             ORDER BY o.checked_at,o.id LIMIT 1
         """, source=source["id"], url=final, sha=digest).scalar()
         same_document = execute(conn, """
-            SELECT id FROM opportunities WHERE document_id=:doc AND url=:url
+            SELECT state FROM opportunities WHERE document_id=:doc AND url=:url
         """, doc=doc_id, url=final).scalar()
-        if same_body or (same_document and decision == "published"):
+        if same_body or (same_document == state and state in {"published", "date_review"}):
             decision = "duplicate"
         opportunity_id = same_body or execute(conn, """
             INSERT INTO opportunities (id,url,source_id,document_id,category,title,search_text,
@@ -297,7 +298,7 @@ def persist(conn, job, source, final, media_type, body, fetched_at, title, lines
         """, id=uuid4(), url=final, source=source["id"], doc=doc_id, category=rating.category,
             title=title, search_text=normalize(title + " " + source["organization"]),
             deadline=rating.deadline, evidence=json.dumps(rating.evidence),
-            state=rating.decision, checked=fetched_at).scalar_one()
+            state=state, checked=fetched_at).scalar_one()
         if not same_body:
             execute(conn, """
                 UPDATE opportunities SET deadline_precision=:precision,fields=CAST(:fields AS jsonb)
@@ -309,7 +310,7 @@ def persist(conn, job, source, final, media_type, body, fetched_at, title, lines
             ON CONFLICT(opportunity_id,document_id) DO UPDATE SET observed_at=excluded.observed_at
         """, id=opportunity_id, doc=doc_id, observed=fetched_at)
     else:
-        execute(conn, "UPDATE opportunities SET state='review' WHERE url=:url AND state='published'",
+        execute(conn, "UPDATE opportunities SET state='review' WHERE url=:url AND state IN ('published','date_review')",
                 url=final)
     execute(conn, """
         INSERT INTO assessments(job_id,document_id,decision,evidence)

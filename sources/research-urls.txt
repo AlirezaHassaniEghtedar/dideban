@@ -1,0 +1,15 @@
+# Official links, previously probed feeds, and public leads for metadata-only research.
+# ISTT links to the Ministry of Science portal. The ICT homepage links to its admission portal.
+https://amriyeh.msrt.ir/
+https://amrieh.ict.gov.ir/
+https://event.istt.ir/forms
+https://www.ict.gov.ir/fa/news/rss/1/,/5
+https://www.isna.ir/rss/tp/536
+https://aghigh.ac.ir/news-and-announcements/news-archive
+https://bmn.ir/
+https://isti.ir/
+https://iiid.tech/
+# Publisher reached by independent web results; secondary articles are research leads only.
+https://atu.ac.ir/
+https://khabarfarsi.com/u/240655511
+# The first diagnostic also checked Digiato. Its publisher terms prohibit automated data collection, so it is excluded from repeat runs.

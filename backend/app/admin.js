@@ -73,10 +73,20 @@ async function refresh() {
       + `تلاش: ${stamp(source.last_attempt)} · موفق: ${stamp(source.last_success)} · `
       + `نوبت: ${source.enabled ? stamp(source.next_due) : "—"} · خطای اخیر: ${source.last_error ?? "—"}`);
     button(row, "ویرایش", () => edit(source));
-    if (source.policy_status === "approved") button(row, source.enabled ? "غیرفعال‌سازی" : "فعال‌سازی", async () => {
-      await api(`/sources/${source.id}`, "PUT", { ...source, enabled: !source.enabled });
-      await refresh();
-    });
+    if (source.policy_status === "approved") {
+      const reason = document.createElement("input");
+      reason.placeholder = "دلیل تغییر";
+      reason.setAttribute("aria-label", "دلیل تغییر تنظیمات منبع");
+      reason.maxLength = 500;
+      row.append(reason);
+      const update = async settings => {
+        await api(`/sources/${source.id}/settings`, "PATCH", { ...settings, reason: reason.value });
+        await refresh();
+      };
+      button(row, source.enabled ? "غیرفعال‌سازی" : "فعال‌سازی", () => update({ enabled: !source.enabled }));
+      if (source.primary_source) button(row, source.auto_publish ? "توقف انتشار خودکار" : "فعال‌سازی انتشار خودکار",
+        () => update({ auto_publish: !source.auto_publish }));
+    }
     if (source.enabled) button(row, "پایش اکنون", async () => {
       const job = await api(`/sources/${source.id}/crawl`, "POST", {});
       await refresh();

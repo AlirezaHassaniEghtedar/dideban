@@ -57,7 +57,7 @@ class Source(BaseModel):
         return self
 
 
-def save_source(conn, source, *, bootstrap=False, source_id=None):
+def save_source(conn, source, *, bootstrap=False, source_id=None, insert_only=False):
     values = source.model_dump() | {"host": source.host, "id": source_id}
     changes = """
         entry_url=:entry_url,path_prefix=(CAST(:allowed_path_prefixes AS text[]))[1],
@@ -71,13 +71,57 @@ def save_source(conn, source, *, bootstrap=False, source_id=None):
         return conn.execute(text(f"""
             UPDATE sources SET {changes} WHERE id=:id AND host=:host RETURNING id
         """), values).scalar()
-    conflict = "DO NOTHING" if bootstrap else f"DO UPDATE SET {changes}"
+    conflict = "DO NOTHING" if insert_only else f"DO UPDATE SET {changes}"
+    if bootstrap:
+        conflict = """
+            DO UPDATE SET
+                managed_by_catalog=true,
+                entry_url=excluded.entry_url,path_prefix=excluded.path_prefix,
+                allowed_path_prefixes=excluded.allowed_path_prefixes,organization=excluded.organization,
+                organization_type=excluded.organization_type,policy_url=excluded.policy_url,
+                policy_notes=excluded.policy_notes,policy_status=excluded.policy_status,
+                reviewed_until=excluded.reviewed_until,primary_source=excluded.primary_source,
+                interval_seconds=excluded.interval_seconds,delay_seconds=excluded.delay_seconds,
+                enabled=excluded.policy_status='approved'
+                    AND coalesce(sources.enabled_override,excluded.enabled),
+                auto_publish=excluded.primary_source
+                    AND coalesce(sources.auto_publish_override,excluded.auto_publish),
+                next_due=CASE WHEN excluded.entry_url IS DISTINCT FROM sources.entry_url
+                    OR (NOT sources.enabled AND excluded.policy_status='approved'
+                        AND coalesce(sources.enabled_override,excluded.enabled)) THEN now()
+                    ELSE sources.next_due END
+            WHERE sources.managed_by_catalog OR (
+                sources.policy_status='pending' AND NOT sources.enabled AND NOT sources.auto_publish
+                AND sources.entry_url=excluded.entry_url AND sources.policy_url=excluded.policy_url
+                AND sources.policy_notes=excluded.policy_notes AND sources.organization=excluded.organization
+            )
+        """
     return conn.execute(text(f"""
         INSERT INTO sources(host,entry_url,path_prefix,allowed_path_prefixes,organization,
             organization_type,policy_url,policy_notes,policy_status,reviewed_until,enabled,primary_source,
-            auto_publish,interval_seconds,delay_seconds)
+            auto_publish,interval_seconds,delay_seconds,managed_by_catalog)
         VALUES (:host,:entry_url,(CAST(:allowed_path_prefixes AS text[]))[1],:allowed_path_prefixes,
             :organization,:organization_type,:policy_url,:policy_notes,:policy_status,:reviewed_until,:enabled,
-            :primary_source,:auto_publish,:interval_seconds,:delay_seconds)
+            :primary_source,:auto_publish,:interval_seconds,:delay_seconds,:bootstrap)
         ON CONFLICT(host) {conflict} RETURNING id
-    """), values).scalar()
+    """), values | {"bootstrap": bootstrap}).scalar()
+
+
+def source_settings_audit(conn, source, enabled, auto_publish, reason):
+    if (source["enabled"], source["auto_publish"]) == (enabled, auto_publish):
+        return
+    if reason is None or not 3 <= len(reason.strip()) <= 500:
+        raise ValueError("A reason is required to change source activation or automatic publication")
+    conn.execute(text("""
+        INSERT INTO source_settings_audit(source_id,reason,enabled_before,enabled_after,
+            auto_publish_before,auto_publish_after)
+        VALUES (:id,:reason,:old_enabled,:enabled,:old_publish,:publish)
+    """), {"id": source["id"], "reason": reason.strip(), "old_enabled": source["enabled"],
+           "enabled": enabled, "old_publish": source["auto_publish"], "publish": auto_publish})
+    conn.execute(text("""
+        UPDATE sources SET
+            enabled_override=CASE WHEN enabled<>:enabled THEN :enabled ELSE enabled_override END,
+            auto_publish_override=CASE WHEN auto_publish<>:publish THEN :publish ELSE auto_publish_override END,
+            next_due=CASE WHEN NOT enabled AND :enabled THEN now() ELSE next_due END,
+            enabled=:enabled,auto_publish=:publish WHERE id=:id
+    """), {"id": source["id"], "enabled": enabled, "publish": auto_publish})

@@ -1,11 +1,11 @@
 import argparse
 import json
 import os
-from datetime import date
+from datetime import date, datetime
 
 from .config import validate_environment
-from .pipeline import engine, execute, loop, migrate, schedule
-from .sources import Source, save_source
+from .pipeline import TEHRAN, engine, execute, loop, migrate, schedule
+from .sources import Source, save_source, source_settings_audit
 
 
 def add_source(db, args):
@@ -40,6 +40,7 @@ def main():
     status = sub.add_parser("set-source-status")
     status.add_argument("host")
     status.add_argument("status", choices=("enabled", "disabled"))
+    status.add_argument("--reason", default="Operator changed source status via CLI")
     args = parser.parse_args()
     if args.mode == "check-config":
         validate_environment()
@@ -56,11 +57,18 @@ def main():
             add_source(db, args)
         elif args.mode == "set-source-status":
             with db.begin() as conn:
-                changed = execute(conn, """
-                    UPDATE sources SET enabled=:enabled WHERE host=:host RETURNING id
-                """, enabled=args.status == "enabled", host=args.host).scalar()
-            if not changed:
-                raise SystemExit("Source does not exist")
+                row = execute(conn, "SELECT * FROM sources WHERE host=:host FOR UPDATE",
+                              host=args.host).mappings().one_or_none()
+                if row is None:
+                    raise SystemExit("Source does not exist")
+                enabled = args.status == "enabled"
+                if enabled and (row["policy_status"] != "approved"
+                                or row["reviewed_until"] < datetime.now(TEHRAN).date()):
+                    raise SystemExit("A current publisher policy review is required")
+                try:
+                    source_settings_audit(conn, row, enabled, row["auto_publish"], args.reason)
+                except ValueError as error:
+                    raise SystemExit(str(error)) from None
         elif args.mode == "candidates":
             with db.connect() as conn:
                 rows = execute(conn, """

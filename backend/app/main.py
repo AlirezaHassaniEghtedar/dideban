@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .net import FetchError, canonical, source_scope
 from .pipeline import TEHRAN, engine, execute, search_budget
 from .processing import normalize
-from .sources import Source, save_source
+from .sources import Source, save_source, source_settings_audit
 
 CATEGORIES = {
     "amriyeh": "امریه",
@@ -28,7 +28,8 @@ CATEGORIES = {
     "technology": "سرباز فناور",
     "knowledge-based": "خدمت در شرکت دانش‌بنیان",
 }
-STATE = {"active": "مهلت باز", "expired": "مهلت گذشته", "stale": "نیازمند بازبینی"}
+STATE = {"active": "مهلت باز", "expired": "مهلت گذشته", "stale": "نیازمند بازبینی",
+         "date_review": "نیازمند بررسی تاریخ"}
 
 
 @asynccontextmanager
@@ -47,11 +48,11 @@ def day():
     return datetime.now(TEHRAN).date()
 
 
-SCOPE = """
-    o.state='published' AND s.enabled AND s.policy_status='approved' AND s.reviewed_until >= :today
-"""
+SOURCE_SCOPE = "s.enabled AND s.policy_status='approved' AND s.reviewed_until >= :today"
+SCOPE = f"o.state IN ('published','date_review') AND {SOURCE_SCOPE}"
 STATUS = """
-    CASE WHEN o.deadline < :today THEN 'expired'
+    CASE WHEN o.state='date_review' THEN 'date_review'
+        WHEN o.deadline < :today THEN 'expired'
         WHEN o.recheck_needed OR o.checked_at < now()-interval '7 days' THEN 'stale'
         ELSE 'active' END
 """
@@ -71,7 +72,7 @@ class Browse(BaseModel):
     major: str = Field("", max_length=120)
     deadline_from: str = Field("", pattern=r"^(?:\d{4}-\d{2}-\d{2})?$")
     deadline_to: str = Field("", pattern=r"^(?:\d{4}-\d{2}-\d{2})?$")
-    status: Literal["active", "expired", "stale", "ending", "all"] = "active"
+    status: Literal["active", "expired", "stale", "date_review", "ending", "all"] = "active"
     page: int = Field(1, ge=1, le=500)
 
 
@@ -125,15 +126,44 @@ def get_opportunity(notice_id):
 
 def freshness():
     with app.state.db.connect() as conn:
-        return dict(execute(conn, f"""
+        today = day()
+        counts = dict(execute(conn, f"""
             SELECT
-              (SELECT max(last_success) FROM sources WHERE enabled AND policy_status='approved' AND reviewed_until >= :today)
-                AS last_successful_fetch,
-              (SELECT count(*) FROM sources WHERE enabled AND policy_status='approved' AND reviewed_until >= :today)
-                AS monitored_sources,
+              (SELECT count(*) FROM sources WHERE enabled) AS enabled_sources,
+              (SELECT count(*) FROM sources s WHERE {SOURCE_SCOPE}) AS monitored_sources,
+              (SELECT max(last_attempt) FROM sources s WHERE {SOURCE_SCOPE}) AS last_attempt,
+              (SELECT max(last_success) FROM sources s WHERE {SOURCE_SCOPE}) AS last_successful_fetch,
               (SELECT count(*) FROM opportunities o JOIN sources s ON s.id=o.source_id
-               WHERE {SCOPE} AND ({STATUS})='active') AS active_count
-        """, today=day()).mappings().one())
+               WHERE {SCOPE} AND ({STATUS})='active') AS active_count,
+              (SELECT count(*) FROM opportunities o JOIN sources s ON s.id=o.source_id
+               WHERE {SOURCE_SCOPE} AND o.state='review') AS review_count,
+              (SELECT count(*) FROM opportunities o JOIN sources s ON s.id=o.source_id
+               WHERE {SCOPE} AND o.state='date_review') AS date_review_count
+        """, today=today).mappings().one())
+        rows = execute(conn, f"""
+            SELECT s.host,s.last_attempt,s.last_success,j.last_error
+            FROM sources s LEFT JOIN LATERAL (
+                SELECT last_error FROM jobs WHERE source_id=s.id AND (attempts>0 OR state='failed')
+                ORDER BY id DESC LIMIT 1
+            ) j ON true
+            WHERE {SOURCE_SCOPE} ORDER BY s.host LIMIT 100
+        """, today=today).mappings().all()
+        last_error = execute(conn, f"""
+            SELECT j.last_error FROM jobs j JOIN sources s ON s.id=j.source_id
+            WHERE {SOURCE_SCOPE} AND (j.attempts>0 OR j.state='failed')
+            ORDER BY j.id DESC LIMIT 1
+        """, today=today).scalar()
+    if not counts["monitored_sources"]:
+        reason = "no_reviewed_sources" if counts["enabled_sources"] else "no_enabled_sources"
+    elif counts["active_count"]:
+        reason = "active_notices"
+    elif counts["last_successful_fetch"]:
+        reason = "no_active_notices"
+    elif last_error:
+        reason = "fetch_failed"
+    else:
+        reason = "first_fetch_pending"
+    return counts | {"reason": reason, "last_error": last_error, "sources": list(map(dict, rows))}
 
 
 def organizations():
@@ -186,7 +216,7 @@ class Opportunity(BaseModel):
     url: str
     category: str
     title: str
-    deadline: date
+    deadline: date | None
     evidence: dict[str, str]
     checked_at: datetime
     organization: str
@@ -194,7 +224,7 @@ class Opportunity(BaseModel):
     document_id: int
     fields: dict[str, str]
     deadline_precision: str
-    status: Literal["active", "expired", "stale"]
+    status: Literal["active", "expired", "stale", "date_review"]
 
 
 class OpportunityPage(BaseModel):
@@ -203,10 +233,24 @@ class OpportunityPage(BaseModel):
     has_next: bool
 
 
+class SourceFreshness(BaseModel):
+    host: str
+    last_attempt: datetime | None
+    last_success: datetime | None
+    last_error: str | None
+
+
 class Freshness(BaseModel):
     active_count: int
+    enabled_sources: int
     monitored_sources: int
+    review_count: int
+    date_review_count: int
+    reason: str
+    last_attempt: datetime | None
     last_successful_fetch: datetime | None
+    last_error: str | None
+    sources: list[SourceFreshness]
 
 
 @app.get("/api/v1/opportunities", response_model=OpportunityPage)
@@ -268,7 +312,7 @@ def admin_status(response: Response):
         sources = execute(conn, """
             SELECT s.id,s.host,s.enabled,s.next_due,s.last_attempt,s.last_success,s.reviewed_until,
                    s.cooldown_until,s.entry_url,s.organization,s.organization_type,s.policy_url,s.policy_notes,
-                   s.policy_status,
+                   s.policy_status,s.managed_by_catalog,
                    coalesce(s.allowed_path_prefixes,ARRAY[s.path_prefix]) AS allowed_path_prefixes,
                    s.primary_source,s.auto_publish,s.interval_seconds,s.delay_seconds,
                    (SELECT j.last_error FROM jobs j WHERE j.source_id=s.id AND j.last_error IS NOT NULL
@@ -286,16 +330,61 @@ def admin_status(response: Response):
 @app.post("/api/v1/admin/sources", dependencies=[Depends(authenticate)])
 def register_source(source: Source):
     with app.state.db.begin() as conn:
-        return {"id": save_source(conn, source)}
+        source_id = save_source(conn, source, insert_only=True)
+    if source_id is None:
+        raise HTTPException(409, "This host is already registered")
+    return {"id": source_id}
+
+
+class SourceUpdate(Source):
+    reason: str | None = Field(None, max_length=500)
+
+
+class SourceSettings(BaseModel):
+    enabled: bool | None = None
+    auto_publish: bool | None = None
+    reason: str = Field(min_length=3, max_length=500)
+
+
+def locked_source(conn, source_id):
+    source = execute(conn, "SELECT * FROM sources WHERE id=:id FOR UPDATE", id=source_id).mappings().one_or_none()
+    if source is None:
+        raise HTTPException(404, "Source not found")
+    return source
+
+
+def apply_source_settings(conn, source, enabled, auto_publish, reason):
+    try:
+        source_settings_audit(conn, source, enabled, auto_publish, reason)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
 
 
 @app.put("/api/v1/admin/sources/{source_id}", dependencies=[Depends(authenticate)])
-def update_source(source_id: int, source: Source):
+def update_source(source_id: int, source: SourceUpdate):
     with app.state.db.begin() as conn:
-        result = save_source(conn, source, source_id=source_id)
-    if result is None:
-        raise HTTPException(404, "Source not found or hostname changed")
-    return {"id": result}
+        prior = locked_source(conn, source_id)
+        if prior["host"] != source.host:
+            raise HTTPException(422, "The hostname cannot be changed")
+        apply_source_settings(conn, prior, source.enabled, source.auto_publish, source.reason)
+        save_source(conn, source, source_id=source_id)
+        if prior["policy_status"] == "pending" and source.policy_status == "approved":
+            execute(conn, "UPDATE sources SET managed_by_catalog=false WHERE id=:id", id=source_id)
+    return {"id": source_id}
+
+
+@app.patch("/api/v1/admin/sources/{source_id}/settings", dependencies=[Depends(authenticate)])
+def update_source_settings(source_id: int, changes: SourceSettings):
+    with app.state.db.begin() as conn:
+        source = locked_source(conn, source_id)
+        enabled = source["enabled"] if changes.enabled is None else changes.enabled
+        publish = source["auto_publish"] if changes.auto_publish is None else changes.auto_publish
+        if enabled and (source["policy_status"] != "approved" or source["reviewed_until"] < day()):
+            raise HTTPException(422, "A current publisher policy review is required")
+        if publish and (source["policy_status"] != "approved" or not source["primary_source"]):
+            raise HTTPException(422, "Automatic publication requires an approved primary publisher")
+        apply_source_settings(conn, source, enabled, publish, changes.reason)
+    return {"id": source_id, "enabled": enabled, "auto_publish": publish}
 
 
 class ScopedCrawl(BaseModel):
@@ -401,7 +490,7 @@ def review_queue(response: Response):
         rows = execute(conn, """
             SELECT o.id,o.title,o.url,o.category,o.deadline,o.evidence,o.checked_at,s.organization,o.document_id
             FROM opportunities o JOIN sources s ON s.id=o.source_id
-            WHERE o.state='review' ORDER BY o.checked_at DESC,o.id LIMIT 100
+            WHERE o.state IN ('review','date_review') ORDER BY o.checked_at DESC,o.id LIMIT 100
         """).mappings()
         return {"items": list(map(dict, rows))}
 
@@ -422,7 +511,7 @@ def moderate(notice_id: UUID, review: Moderation):
     with app.state.db.begin() as conn:
         changed = execute(conn, """
             UPDATE opportunities o SET state=:state FROM sources s
-            WHERE o.id=:id AND o.state=:expected AND o.document_id=:doc AND o.source_id=s.id
+            WHERE o.id=:id AND o.state IN (:expected,'date_review') AND o.document_id=:doc AND o.source_id=s.id
               AND (:state <> 'published' OR (
                   o.deadline IS NOT NULL AND o.evidence ? 'deadline'
                   AND s.enabled AND s.policy_status='approved' AND s.primary_source AND s.reviewed_until >= :today
@@ -499,6 +588,7 @@ def admin_page():
 <label><input name="enabled" type="checkbox"> فعال</label>
 <label><input name="primary_source" type="checkbox"> ناشر اصلی</label>
 <label><input name="auto_publish" type="checkbox"> انتشار خودکار</label>
+<label>دلیل تغییر فعال‌بودن یا انتشار خودکار <input name="reason" maxlength="500"></label>
 <button type="submit">ذخیره</button>
 <button type="reset">منبع جدید</button>
 </form>
@@ -546,12 +636,13 @@ def jalali(value):
 
 
 def card(item):
+    deadline = f'مهلت <bdi>{jalali(item["deadline"])}</bdi>' if item["deadline"] else "مهلت دقیق مشخص نیست"
     return f"""<article class="card">
 <div class="card-meta"><span>{CATEGORIES.get(item["category"], "سایر")}</span>
 <span>{STATE[item["status"]]}</span></div>
 <h3><a href="/opportunity/{item["id"]}">{escape(item["title"])}</a></h3>
 <p>{escape(item["organization"])}</p>
-<div class="card-meta"><span>مهلت <bdi>{jalali(item["deadline"])}</bdi></span>
+<div class="card-meta"><span>{deadline}</span>
 <span>بررسی <bdi>{jalali(item["checked_at"].astimezone(TEHRAN).date())}</bdi></span></div></article>"""
 
 
@@ -562,6 +653,32 @@ def options(values, current):
     )
 
 
+FRESHNESS_MESSAGES = {
+    "no_enabled_sources": "هیچ منبع فعالی نیست.",
+    "no_reviewed_sources": "منابع فعال به تمدید بررسی شرایط ناشر نیاز دارند.",
+    "first_fetch_pending": "نخستین دریافت موفق هنوز ثبت نشده است.",
+    "fetch_failed": "پایش منابع هنوز دریافت موفقی ثبت نکرده است.",
+    "no_active_notices": "منابع بررسی شدند و اطلاعیه فعالی پیدا نشد.",
+}
+
+
+def freshness_markup(system):
+    message = FRESHNESS_MESSAGES.get(system["reason"], "")
+    notices = f"<p>{message}</p>" if message else ""
+    if system["review_count"]:
+        notices += f'<p>{system["review_count"]} مورد در صف بررسی است.</p>'
+    rows = []
+    for source in system["sources"]:
+        attempt, checked = source["last_attempt"], source["last_success"]
+        rows.append(
+            f'<li><bdi>{escape(source["host"])}</bdi> · آخرین تلاش '
+            f'<bdi>{jalali(attempt.astimezone(TEHRAN).date()) if attempt else "ثبت نشده"}</bdi> · آخرین دریافت '
+            f'<bdi>{jalali(checked.astimezone(TEHRAN).date()) if checked else "ثبت نشده"}</bdi>'
+            + (f' · خطا <bdi>{escape(source["last_error"])}</bdi>' if source["last_error"] else "") + "</li>"
+        )
+    return notices + ("<details><summary>وضعیت منابع</summary><ul>" + "".join(rows) + "</ul></details>" if rows else "")
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def home(query: Annotated[Browse, Query()]):
     q, category, organization, status, page = query.q, query.category, query.organization, query.status, query.page
@@ -570,6 +687,10 @@ def home(query: Annotated[Browse, Query()]):
         system = freshness()
         orgs = organizations()
         fields = public_fields()
+        date_rows = (
+            browse(query.model_copy(update={"status": "date_review", "page": 1}))["items"][:3]
+            if system["date_review_count"] and status == "active" and page == 1 else []
+        )
     except SQLAlchemyError:
         return page_html("دیده‌بان خدمت", '<section class="empty"><h1>اطلاعیه‌ها در دسترس نیستند</h1>'
                          '<p>ارتباط با پایگاه داده قطع است.</p><a href="/">تلاش دوباره</a></section>', 503)
@@ -583,6 +704,12 @@ def home(query: Annotated[Browse, Query()]):
         f'<div class="empty"><p>{placeholder}</p><a href="/?status=all">مشاهده همه وضعیت‌ها</a></div>'
     )
     params = {key: value for key, value in query.model_dump().items() if key != "page" and value}
+    date_section = (
+        '<section class="results"><h2>نیازمند بررسی تاریخ</h2><div class="cards">'
+        + "".join(card(item) for item in date_rows)
+        + f'<p><a href="/?{escape(urlencode(dict(params, status="date_review")))}">مشاهده همه</a></p></div></section>'
+        if date_rows else ""
+    )
     facet_inputs = "".join(
         f'<label>{FIELD_LABELS[key]}<select name="{key}">'
         f'{options({"": "همه", **{value: value for value in fields[key]}}, getattr(query, key))}'
@@ -594,12 +721,14 @@ def home(query: Annotated[Browse, Query()]):
         for number, label in ((page - 1, "قبلی"), (page + 1, "بعدی"))
         if 1 <= number <= 500 and (number < page or result["has_next"])
     )
+    heading = {"expired": "آرشیو اطلاعیه‌ها", "date_review": "نیازمند بررسی تاریخ"}.get(status, "اطلاعیه‌ها")
     return page_html("جست‌وجوی فرصت‌ها", f"""
 <section class="hero">
 <h1>فرصت‌های امریه و<br>جایگزین خدمت</h1>
 <p>اطلاعیه‌های دانشگاه‌ها، مراکز پژوهشی و سازمان‌های غیرنظامی را جست‌وجو کنید.</p>
 <div class="facts"><span><strong>{count}</strong> فرصت با مهلت باز</span>
 <span>آخرین دریافت موفق <bdi>{last}</bdi></span></div>
+{freshness_markup(system)}
 </section>
 <form method="get" class="search" aria-label="جست‌وجو و فیلتر">
 <label class="wide">جست‌وجو<input type="search" name="q" maxlength="100" value="{escape(q)}"
@@ -612,10 +741,10 @@ def home(query: Annotated[Browse, Query()]):
 <label>مهلت تا (میلادی)<input name="deadline_to" type="date" value="{escape(query.deadline_to)}"></label>
 <button type="submit">جست‌وجو</button>
 </form>
-<section class="results"><h2>{"آرشیو اطلاعیه‌ها" if status == "expired" else "اطلاعیه‌ها"}</h2>
+<section class="results"><h2>{heading}</h2>
 <div class="cards">{body}</div>
 <nav class="pager" aria-label="صفحه‌های نتایج">{pager}</nav>
-</section>""")
+</section>{date_section}""")
 
 
 @app.get("/opportunity/{notice_id}", response_class=HTMLResponse, include_in_schema=False)
@@ -626,6 +755,8 @@ def detail(notice_id: UUID):
         return page_html("اطلاعیه در دسترس نیست", '<section class="empty"><h1>اطلاعیه پیدا نشد</h1>'
                          '<a href="/">بازگشت به فرصت‌ها</a></section>', 404)
     source = escape(item["url"])
+    deadline = jalali(item["deadline"]) if item["deadline"] else "مهلت دقیق مشخص نیست"
+    notice_evidence = escape(item["evidence"].get("deadline") or item["evidence"].get("title", ""))
     evidence = "".join(
         f"<dt>{label}</dt><dd>{escape(item['fields'][key])}"
         f"<blockquote>{escape(item['evidence'].get(key, ''))}</blockquote></dd>"
@@ -637,9 +768,9 @@ def detail(notice_id: UUID):
 <p>{escape(item["organization"])} · {CATEGORIES.get(item["category"], "سایر")}</p>
 <h1>{escape(item["title"])}</h1>
 <dl><dt>وضعیت</dt><dd>{STATE[item["status"]]}</dd>
-<dt>مهلت</dt><dd><bdi>{jalali(item["deadline"])}</bdi></dd>
+<dt>مهلت</dt><dd><bdi>{deadline}</bdi></dd>
 <dt>تاریخ آخرین بررسی</dt><dd><bdi>{jalali(item["checked_at"].astimezone(TEHRAN).date())}</bdi></dd>{evidence}</dl>
-<h2>تاریخ درج‌شده در منبع</h2>
-<blockquote><bdi>{escape(item["evidence"].get("deadline", ""))}</bdi></blockquote>
+<h2>متن درج‌شده در منبع</h2>
+<blockquote><bdi>{notice_evidence}</bdi></blockquote>
 <a class="button" href="{source}" rel="nofollow noreferrer">مشاهده اطلاعیه اصلی</a>
 </article>""")

@@ -55,6 +55,97 @@
       "policy_url": "https://www.ict.gov.ir/",
       "reviewed_until": "2026-12-13",
       "policy_notes": "Lead only. The linked news feed returned HTTP 200 with 100 distinct links at the configured parser cap. The homepage reserves publisher rights. Scope and retention authorization remain unverified."
+    },
+    {
+      "entry_url": "https://amrieh.ict.gov.ir/",
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "organization": "وزارت ارتباطات و فناوری اطلاعات",
+      "organization_type": "ministry",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://amrieh.ict.gov.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Direct TLS verification failed before robots.txt responded. Official ministry homepage links to this origin."
+    },
+    {
+      "entry_url": "https://bmn.ir/",
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "organization": "بنیاد ملی نخبگان",
+      "organization_type": "foundation",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://bmn.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "robots.txt request timed out. Neither the listing nor publisher permissions could be verified."
+    },
+    {
+      "entry_url": "https://isti.ir/",
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "organization": "معاونت علمی و فناوری ریاست جمهوری",
+      "organization_type": "government",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://isti.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "robots.txt request timed out. No verified recurring recruitment listing or publisher permissions."
+    },
+    {
+      "entry_url": "https://iiid.tech/",
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "organization": "منطقه بین‌المللی نوآوری ایران",
+      "organization_type": "science-park",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://iiid.tech/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "robots.txt HTTP 200; selected Allow: /. Homepage HTTP 200, and this sample contained zero notice-like links. Publisher collection and retention permissions are unverified."
+    },
+    {
+      "entry_url": "https://atu.ac.ir/",
+      "allowed_path_prefixes": [
+        "/"
+      ],
+      "organization": "دانشگاه علامه طباطبایی",
+      "organization_type": "university",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://atu.ac.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "robots.txt request timed out; only a secondary recruitment reference was located."
+    },
+    {
+      "entry_url": "https://khabarfarsi.com/u/240655511",
+      "allowed_path_prefixes": [
+        "/u/240655511"
+      ],
+      "organization": "خبر فارسی",
+      "organization_type": "aggregator",
+      "primary_source": false,
+      "enabled": false,
+      "policy_url": "https://khabarfarsi.com/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "robots.txt HTTP 200; selected Allow: /. Recruitment story returned HTTP 403. No further access attempted."
+    },
+    {
+      "entry_url": "https://digiato.com/iran-technology-news/ict-ministry-starts-8th-round-of-amrieh-recruitment",
+      "allowed_path_prefixes": [
+        "/iran-technology-news/ict-ministry-starts-8th-round-of-amrieh-recruitment"
+      ],
+      "organization": "دیجیاتو",
+      "organization_type": "news",
+      "primary_source": false,
+      "enabled": false,
+      "policy_url": "https://digiato.com/terms-of-use",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "One diagnostic fetch returned HTTP 200 with no matching robots deny. Publisher terms prohibit automated collection. Historical secondary report only; excluded from repeat probes."
     }
   ]
 }

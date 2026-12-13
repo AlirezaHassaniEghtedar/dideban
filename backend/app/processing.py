@@ -5,7 +5,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import date
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin
 
 import jdatetime
 from bs4 import BeautifulSoup
@@ -21,8 +21,9 @@ MONTHS = "فروردین اردیبهشت خرداد تیر مرداد شهری�
 MONTH = "|".join(MONTHS)
 DEADLINE = re.compile(
     r"(?:مهلت(?:\s+(?:ثبت\s*نام|ارسال(?:\s+مدارک)?|نام\s*نویسی))?"
-    r"|حداکثر\s+تا|تا\s+تاریخ|تا\s+پایان)\s*[:：،؛]?\s*"
-    r"(?:تا\s+)?(?:پایان\s+)?(?:روز\s+|تاریخ\s+)?"
+    r"|حداکثر\s+تا|تا\s+تاریخ|تا\s+پایان|تا\s+(?=ساعت\s))\s*[:：،؛]?\s*"
+    r"(?:تا\s+)?(?:پایان\s+)?(?:وقت\s+اداری\s+|ساعت\s+\d{1,2}(?::\d{2})?\s+)?"
+    r"(?:روز\s+|تاریخ\s+)?(?:(?:(?:یک|دو|سه|چهار|پنج)\s*)?شنبه|جمعه)?[ ،,]*"
 )
 DATE_VALUE = re.compile(
     rf"(?:(?P<year>1[34]\d{{2}})[/-](?P<month>\d{{1,2}})(?:[/-](?P<day>\d{{1,2}}))?"
@@ -31,12 +32,13 @@ DATE_VALUE = re.compile(
     rf"|(?P<year_only>1[34]\d{{2}}))(?![\w/-])"
 )
 TAXONOMY = {
-    "amriyeh": ("امریه", "جذب سرباز"),
+    "amriyeh": ("امریه", "جذب سرباز", "سرباز پژوهشیار", "سرباز پژوهش یار"),
     "research-reduction": ("کسری خدمت", "پروژه کسری"),
     "research-replacement": ("جایگزین خدمت", "پژوهشگر سرباز", "نخبه سرباز", "سرباز پژوهشگر"),
     "technology": ("سرباز فناور",),
     "knowledge-based": ("دانش بنیان",),
 }
+ACTION = ("فراخوان", "جذب", "ثبت نام", "پذیرش")
 
 
 def normalize(value):
@@ -61,6 +63,28 @@ def links(base, raw_urls, limit=100):
     return list(candidates)
 
 
+def notice_hint(title, href):
+    text = normalize(title + " " + unquote(href).replace("-", " "))
+    return any(word in text for word in ACTION) and any(
+        term in text for terms in TAXONOMY.values() for term in terms
+    )
+
+
+def feed_entries(root):
+    for item in root.iter():
+        if item.tag.rsplit("}", 1)[-1] not in {"item", "entry"}:
+            continue
+        title = next((child.text or "" for child in item if child.tag.rsplit("}", 1)[-1] == "title"), "")
+        for child in item:
+            if child.tag.rsplit("}", 1)[-1] == "link" and child.get("rel", "alternate") == "alternate":
+                yield child.get("href") or child.text or "", title
+
+
+def ranked_links(base, candidates):
+    ranked = sorted(candidates, key=lambda pair: not notice_hint(pair[1], pair[0]))
+    return links(base, (href for href, _title in ranked if href))
+
+
 def document(url, content_type, body):
     if content_type in {"application/xml", "text/xml", "application/rss+xml", "application/atom+xml"}:
         root = ElementTree.fromstring(body)
@@ -74,12 +98,12 @@ def document(url, content_type, body):
             and element.get("rel", "alternate") == "alternate"
         )
         route = "sitemap-index" if tag == "sitemapindex" else "sitemap" if tag == "urlset" else "feed"
-        return "", [], links(url, raw), route
+        return "", [], ranked_links(url, feed_entries(root)) if route == "feed" else links(url, raw), route
     if content_type == "text/html":
         html = BeautifulSoup(body, "html.parser", from_encoding="utf-8")
         for element in html(["script", "style", "iframe", "noscript", "form"]):
             element.decompose()
-        urls = links(url, (a["href"] for a in html.find_all("a", href=True)))
+        urls = ranked_links(url, ((a["href"], a.get_text(" ", strip=True)) for a in html.find_all("a", href=True)))
         for element in html(["nav", "aside", "footer"]):
             element.decompose()
         content = None
@@ -127,6 +151,7 @@ class Assessment:
     decision: str
     deadline_precision: str = "unknown"
     fields: dict[str, str] = field(default_factory=dict)
+    public_date_review: bool = False
 
 
 LABELS = {
@@ -159,6 +184,10 @@ def explicit_fields(lines, evidence):
 def deadline_values(line):
     folded = line.translate(TRANSLATION)
     for cue in DEADLINE.finditer(folded):
+        if cue.group().lstrip().startswith("تا ساعت") and not re.search(
+            r"متقاضی|مهلت|درخواست|ثبت|ارسال|نام نویسی", folded
+        ):
+            continue
         match = DATE_VALUE.match(folded, cue.end())
         if match is None:
             continue
@@ -167,6 +196,8 @@ def deadline_values(line):
         day = match["day"] or match["day_name"]
         value = None
         precision = "unknown" if not year else "year"
+        if not year and month:
+            precision = "day_without_year" if day else "month_without_year"
         if year and month:
             precision = "month" if 1 <= int(month) <= 12 else "ambiguous"
         if year and month and day:
@@ -194,7 +225,10 @@ def assess(title, lines, *, html, primary, auto_publish):
     conflicts = False
     for line in lines:
         normalized = normalize(line)
-        if re.search(r"تمدید|لغو|تکمیل ظرفیت|پایان ثبت|مهلت.+به پایان رسید", normalized):
+        if re.search(
+            r"تمدید|لغو (?:فراخوان|پذیرش|ثبت نام)|(?:مهلت|ثبت نام|فراخوان).{0,65}لغو شد(?!ه|\s+خواهد)"
+            r"|تکمیل ظرفیت|پایان ثبت|مهلت.+به پایان رسید", normalized
+        ):
             conflicts = True
         for value, precision, quote, folded in deadline_values(line):
             dates[(precision, value if value else folded)] = (value, precision, quote)
@@ -203,11 +237,20 @@ def assess(title, lines, *, html, primary, auto_publish):
     if len(dates) == 1:
         deadline, precision, quote = next(iter(dates.values()))
         evidence["deadline"] = quote
-    actionable = any(token in lead for token in ("فراخوان", "جذب", "ثبت نام", "پذیرش"))
-    educational = any(token in ntitle for token in ("راهنما", "چیست", "نحوه", "آموزشی", "نتایج", "قدیمی"))
+    actionable = any(token in lead for token in ACTION)
+    educational = any(token in ntitle for token in (
+        "راهنما", "چیست", "نحوه", "آموزشی", "نتایج", "قدیمی", "فهرست", "آرشیو",
+    ))
     eligible = (
         html and primary and auto_publish and actionable and not educational
-        and len(categories) == 1 and deadline and not conflicts
+        and len(categories) == 1 and not conflicts
+    )
+    public_date_review = (
+        eligible and deadline is None and precision in {"unknown", "month", "day_without_year", "month_without_year"}
+        and any(token in ntitle for token in ACTION)
+        and any(term in ntitle for term in TAXONOMY[category])
+        and any(normalize(line) and normalize(line) != ntitle for line in lines)
     )
     fields = explicit_fields(lines, evidence)
-    return Assessment(category, deadline, evidence, "published" if eligible else "review", precision, fields)
+    return Assessment(category, deadline, evidence, "published" if eligible and deadline else "review",
+                      precision, fields, public_date_review)

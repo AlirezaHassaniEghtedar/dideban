@@ -106,6 +106,19 @@ ALTER TABLE sources ADD COLUMN IF NOT EXISTS allowed_path_prefixes text[];
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS organization_type text NOT NULL DEFAULT 'other';
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS policy_status text NOT NULL DEFAULT 'approved'
     CHECK (policy_status IN ('pending','approved'));
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS managed_by_catalog boolean NOT NULL DEFAULT false;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS enabled_override boolean;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS auto_publish_override boolean;
+CREATE TABLE IF NOT EXISTS source_settings_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    source_id bigint NOT NULL REFERENCES sources(id),
+    changed_at timestamptz NOT NULL DEFAULT now(),
+    reason text NOT NULL CHECK (length(trim(reason)) BETWEEN 3 AND 500),
+    enabled_before boolean NOT NULL,
+    enabled_after boolean NOT NULL,
+    auto_publish_before boolean NOT NULL,
+    auto_publish_after boolean NOT NULL
+);
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS deadline_precision text NOT NULL DEFAULT 'unknown';
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS fields jsonb NOT NULL DEFAULT '{}'::jsonb;
 CREATE TABLE IF NOT EXISTS opportunity_observations (
@@ -127,3 +140,9 @@ CREATE TABLE IF NOT EXISTS service_heartbeats (
 );
 ALTER TABLE candidates ADD COLUMN IF NOT EXISTS score smallint NOT NULL DEFAULT 0;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+ALTER TABLE opportunities DROP CONSTRAINT IF EXISTS opportunities_state_check;
+ALTER TABLE opportunities ADD CONSTRAINT opportunities_state_check
+    CHECK (state IN ('published','review','date_review','retracted'));
+ALTER TABLE assessments DROP CONSTRAINT IF EXISTS assessments_decision_check;
+ALTER TABLE assessments ADD CONSTRAINT assessments_decision_check
+    CHECK (decision IN ('published','review','date_review','irrelevant','duplicate'));

@@ -9,6 +9,7 @@ import jdatetime
 from app.main import app
 from app.net import FetchError
 from app.pipeline import TEHRAN, claim, engine, execute, migrate, process, schedule
+from app.sources import Source, save_source
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 
@@ -73,6 +74,7 @@ class PipelineTest(unittest.TestCase):
                 self.assertEqual(client.get("/api/v1/admin/status").status_code, 401)
                 headers = {"Authorization": "Bearer " + env["DIDEBAN_ADMIN_TOKEN"]}
                 self.assertEqual(client.get("/api/v1/admin/status", headers=headers).json()["queue"], {"done": 2})
+                self.assertEqual(client.get("/api/v1/freshness").json()["reason"], "active_notices")
                 self.assertTrue(schedule(db, now + timedelta(minutes=30)))
                 failed_index = claim(db, worker)
                 with patch("app.pipeline.fetch", side_effect=FetchError("http_429", True, 3600)):
@@ -87,6 +89,9 @@ class PipelineTest(unittest.TestCase):
                 with db.begin() as conn:
                     execute(conn, "UPDATE opportunities SET deadline=:old", old=today - timedelta(days=1))
                 self.assertEqual(client.get("/api/v1/freshness").json()["active_count"], 0)
+                status = client.get("/api/v1/freshness").json()
+                self.assertEqual(status["reason"], "no_active_notices")
+                self.assertEqual(status["sources"][0]["last_error"], "http_429")
                 self.assertEqual(len(client.get("/api/v1/opportunities?status=expired").json()["items"]), 1)
                 self.assertIn("آرشیو اطلاعیه‌ها", client.get("/?status=expired").text)
                 with db.begin() as conn:
@@ -130,11 +135,33 @@ class PipelineTest(unittest.TestCase):
                 })
                 self.assertEqual(queued.status_code, 200, queued.text)
                 changed = client.put(f"{source_endpoint}/{added_id}", headers=headers,
-                                     json={**catalog_source, "enabled": False})
+                                     json={**catalog_source, "enabled": False, "reason": "Controlled disable"})
                 self.assertEqual(changed.status_code, 200, changed.text)
                 self.assertEqual(client.get("/admin", headers=headers).status_code, 200)
                 self.assertEqual(client.get("/sitemap.xml").status_code, 200)
                 self.assertIn("dideban_jobs", client.get("/metrics", headers=headers).text)
+                catalog = Source.model_validate({
+                    **catalog_source, "entry_url": "https://catalog.example.org/rss",
+                    "policy_url": "https://catalog.example.org/policy", "primary_source": True,
+                })
+                with db.begin() as conn:
+                    catalog_id = save_source(conn, catalog, bootstrap=True)
+                settings = f"{source_endpoint}/{catalog_id}/settings"
+                self.assertEqual(client.patch(settings, headers=headers, json={"enabled": False}).status_code, 422)
+                result = client.patch(settings, headers=headers, json={
+                    "enabled": False, "auto_publish": True, "reason": "Controlled operator decision",
+                })
+                self.assertEqual(result.status_code, 200, result.text)
+                with db.begin() as conn:
+                    save_source(conn, catalog.model_copy(update={"organization": "Updated catalog title"}), bootstrap=True)
+                    updated = execute(conn, "SELECT * FROM sources WHERE id=:id", id=catalog_id).mappings().one()
+                    self.assertEqual(updated["organization"], "Updated catalog title")
+                    self.assertTrue(updated["managed_by_catalog"])
+                    self.assertFalse(updated["enabled"])
+                    self.assertTrue(updated["auto_publish"])
+                    self.assertEqual(execute(conn, """
+                        SELECT reason FROM source_settings_audit WHERE source_id=:id
+                    """, id=catalog_id).scalar(), "Controlled operator decision")
             boundary = datetime.fromtimestamp((int(now.timestamp()) // 1800 + 8) * 1800, timezone.utc)
             with db.begin() as conn:
                 execute(conn, "UPDATE sources SET cooldown_until=NULL, next_due=:due WHERE id=:id",
@@ -159,3 +186,33 @@ class PipelineTest(unittest.TestCase):
                 self.assertEqual(execute(conn, """
                     SELECT count(*) FROM jobs WHERE source_id=:id AND slot=:slot AND kind='index'
                 """, id=source, slot=same_slot).scalar(), 1)
+            with db.begin() as conn:
+                no_date_job = execute(conn, """
+                    INSERT INTO jobs(slot,source_id,kind,target,state,lease_owner,lease_until,attempts)
+                    VALUES (:slot,:id,'notice','https://example.org/notices/no-date','running',:worker,
+                            now()+interval '5 minutes',1)
+                    RETURNING *
+                """, slot=same_slot, id=source, worker=worker).mappings().one()
+            no_date_html = """<article><h1>فراخوان جذب امریه نمونه</h1>
+            <p>ثبت نام متقاضیان در سامانه دانشگاه انجام می‌شود.</p></article>""".encode()
+            with patch("app.pipeline.fetch", return_value=(
+                no_date_job["target"], {"content-type": "text/html"}, no_date_html,
+            )):
+                process(db, no_date_job)
+            with TestClient(app) as client:
+                status = client.get("/api/v1/freshness").json()
+                self.assertEqual((status["active_count"], status["date_review_count"]), (0, 1))
+                self.assertEqual(client.get("/api/v1/opportunities").json()["items"], [])
+                flagged = client.get("/api/v1/opportunities?status=date_review").json()["items"][0]
+                self.assertIsNone(flagged["deadline"])
+                self.assertEqual(flagged["status"], "date_review")
+                self.assertIn("نیازمند بررسی تاریخ", client.get("/").text)
+                detail_page = client.get(f"/opportunity/{flagged['id']}")
+                self.assertEqual(detail_page.status_code, 200)
+                self.assertIn(flagged["url"], detail_page.text)
+                self.assertIn(flagged["evidence"]["title"], detail_page.text)
+            with db.begin() as conn:
+                execute(conn, "UPDATE sources SET enabled=false")
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/api/v1/freshness").json()["reason"], "no_enabled_sources")
+                self.assertIn("هیچ منبع فعالی نیست", client.get("/").text)

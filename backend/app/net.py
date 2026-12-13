@@ -185,34 +185,38 @@ def robots_permissions(data, agent):
     return [rule for group in selected for rule in group]
 
 
-def allowed_by_robots(url, rules):
+def robots_rule(url, rules):
     u = urlsplit(url)
     target = normalized_escapes(u.path + ("?" + u.query if u.query else ""))
     matches = []
     for field, pattern in rules:
-        if field == "crawl-delay":
-            # A single job may issue several requests. Defer this source for policy configuration.
-            if pattern.strip("0."):
-                raise FetchError("robots_delay_requires_adapter")
-            continue
-        if pattern.startswith("/"):
+        if field in {"allow", "disallow"} and pattern.startswith("/"):
             literal = normalized_escapes(quote(pattern.rstrip("$"), safe="/%?:@!$&'()*+,;=-._~"))
             regex = ".*".join(re.escape(part) for part in literal.split("*"))
             if re.match(regex + ("$" if pattern.endswith("$") else ""), target):
-                matches.append((len(literal.replace("*", "")), field == "allow"))
-    return max(matches, default=(0, True))[1]
+                matches.append((len(literal.replace("*", "")), field == "allow", field, pattern))
+    return max(matches)[2:] if matches else None
+
+
+def allowed_by_robots(url, rules):
+    if any(field == "crawl-delay" and value.strip("0.") for field, value in rules):
+        raise FetchError("robots_delay_requires_adapter")
+    rule = robots_rule(url, rules)
+    return rule is None or rule[0] == "allow"
 
 
 REDIRECTS = {301, 302, 303, 307, 308}
 
 
-def robots_for(host, agent, delay):
+def robots_for(host, agent, delay, *, observe=None):
     url = f"https://{host}/robots.txt"
     base = host.removeprefix("www.")
     for hop in range(6):
         time.sleep(delay)
         try:
             status, headers, body = request(url, agent, max_bytes=512_000)
+            if observe:
+                observe(url, status, headers)
             if status in {404, 410}:
                 return []
             if status in REDIRECTS and headers.get("location"):
@@ -247,7 +251,7 @@ def source_scope(url, source):
     return any(in_scope(url, source["host"], prefix) for prefix in prefixes)
 
 
-def fetch(raw, source, agent, *, rules_for=robots_for):
+def fetch(raw, source, agent, *, rules_for=robots_for, observe=None):
     url = canonical(raw)
     host = source["host"]
     if not source_scope(url, source):
@@ -260,6 +264,8 @@ def fetch(raw, source, agent, *, rules_for=robots_for):
             raise FetchError("robots_denied")
         time.sleep(source["delay_seconds"])
         status, headers, body = request(url, agent)
+        if observe:
+            observe(url, status, headers)
         if status in REDIRECTS and headers.get("location"):
             url = canonical(urljoin(url, headers["location"]))
             continue
