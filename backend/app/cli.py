@@ -1,48 +1,34 @@
 import argparse
-from datetime import date
 import json
-from urllib.parse import urlsplit
+import os
+from datetime import date
 
-from .net import canonical, in_scope
+from .config import validate_environment
 from .pipeline import engine, execute, loop, migrate, schedule
+from .sources import Source, save_source
 
 
 def add_source(db, args):
-    target = canonical(args.entry)
-    host = urlsplit(target).hostname
-    prefix = urlsplit(canonical(f"https://{host}{args.prefix}")).path
-    if not args.prefix.startswith("/") or "?" in args.prefix or "#" in args.prefix:
-        raise SystemExit("Provide an absolute path prefix")
-    if not in_scope(target, host, prefix):
-        raise SystemExit("The entry is outside the approved path")
-    if args.auto_publish and not args.primary:
-        raise SystemExit("Automatic publication requires a primary source")
+    source = Source(entry_url=args.entry, allowed_path_prefixes=args.prefix or ["/"],
+                    organization=args.organization, policy_url=args.policy_url, policy_notes=args.policy_notes,
+                    reviewed_until=args.reviewed_until, primary_source=args.primary,
+                    enabled=True, policy_status="approved", auto_publish=args.auto_publish,
+                    interval_seconds=args.interval, delay_seconds=args.delay)
     with db.begin() as conn:
-        result = execute(conn, """
-            INSERT INTO sources(host,entry_url,path_prefix,organization,policy_url,policy_notes,
-               reviewed_until,primary_source,auto_publish,interval_seconds,delay_seconds)
-            VALUES (:host,:target,:prefix,:org,:policy,:notes,:until,:primary,:publish,:interval,:delay)
-            ON CONFLICT(host) DO UPDATE SET entry_url=excluded.entry_url,
-               path_prefix=excluded.path_prefix,organization=excluded.organization,policy_url=excluded.policy_url,
-               policy_notes=excluded.policy_notes,reviewed_until=excluded.reviewed_until,
-               primary_source=excluded.primary_source,auto_publish=excluded.auto_publish,
-               interval_seconds=excluded.interval_seconds,delay_seconds=excluded.delay_seconds,
-               next_due=now()
-            RETURNING id
-        """, host=host, target=target, prefix=prefix, org=args.organization,
-            policy=canonical(args.policy_url), notes=args.policy_notes, until=args.reviewed_until,
-            primary=args.primary, publish=args.auto_publish, interval=args.interval, delay=args.delay).scalar()
-    print(json.dumps({"id": result, "host": host}))
+        result = save_source(conn, source)
+    print(json.dumps({"id": result, "host": source.host}))
 
 
 def main():
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="mode", required=True)
-    for name in ("migrate", "beat", "worker", "schedule-once", "candidates"):
+    for name in ("migrate", "beat", "worker", "schedule-once", "candidates", "check-config"):
         sub.add_parser(name)
+    health = sub.add_parser("check-health")
+    health.add_argument("service", choices=("worker", "beat"))
     source = sub.add_parser("source")
     source.add_argument("--entry", required=True)
-    source.add_argument("--prefix", required=True)
+    source.add_argument("--prefix", action="append", help="Allowed path; repeat for more than one path")
     source.add_argument("--organization", required=True)
     source.add_argument("--policy-url", required=True)
     source.add_argument("--policy-notes", required=True)
@@ -55,10 +41,15 @@ def main():
     status.add_argument("host")
     status.add_argument("status", choices=("enabled", "disabled"))
     args = parser.parse_args()
+    if args.mode == "check-config":
+        validate_environment()
+        return
+    if args.mode == "migrate" and os.getenv("DIDEBAN_VALIDATE_ENV") == "1":
+        validate_environment()
     db = engine()
     try:
         if args.mode == "migrate":
-            migrate(db)
+            migrate(db, bootstrap=True)
         elif args.mode == "schedule-once":
             print(json.dumps({"created": schedule(db)}))
         elif args.mode == "source":
@@ -78,6 +69,14 @@ def main():
                     ORDER BY discovered_at DESC LIMIT 100
                 """).mappings()
                 print(json.dumps(list(map(dict, rows)), default=str))
+        elif args.mode == "check-health":
+            with db.connect() as conn:
+                recent = execute(conn, """
+                    SELECT last_seen > now()-:age * interval '1 second'
+                    FROM service_heartbeats WHERE service=:service
+                """, age=360 if args.service == "worker" else 25, service=args.service).scalar()
+                if not recent:
+                    raise SystemExit(f"{args.service} heartbeat missing or stale")
         else:
             loop(db, args.mode)
     finally:

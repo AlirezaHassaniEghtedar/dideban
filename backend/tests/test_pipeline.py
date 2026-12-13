@@ -1,17 +1,16 @@
 """Controlled integration test. Use a new disposable database named dideban_test."""
-from datetime import datetime, timedelta, timezone
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
 import jdatetime
-from sqlalchemy.engine import make_url
-
 from app.main import app
 from app.net import FetchError
 from app.pipeline import TEHRAN, claim, engine, execute, migrate, process, schedule
+from fastapi.testclient import TestClient
+from sqlalchemy.engine import make_url
 
 
 @unittest.skipUnless(os.getenv("DIDEBAN_TEST_DATABASE_URL"), "requires an isolated PostgreSQL database")
@@ -104,3 +103,49 @@ class PipelineTest(unittest.TestCase):
                 self.assertEqual(client.get(f"/api/v1/opportunities/{notice_id}").status_code, 404)
                 with db.connect() as conn:
                     self.assertEqual(execute(conn, "SELECT count(*) FROM moderation").scalar(), 2)
+                catalog_source = {
+                    "entry_url": "https://example.net/rss", "allowed_path_prefixes": ["/rss", "/articles"],
+                    "organization": "Synthetic publisher", "organization_type": "fixture",
+                    "policy_url": "https://example.net/policy", "policy_notes": "Controlled fixture",
+                    "reviewed_until": (today + timedelta(days=10)).isoformat(),
+                    "enabled": True, "policy_status": "approved",
+                }
+                source_endpoint = "/api/v1/admin/sources"
+                self.assertEqual(client.post(source_endpoint, json=catalog_source).status_code, 401)
+                self.assertEqual(client.post(source_endpoint, headers=headers, json={
+                    **catalog_source, "allowed_path_prefixes": ["/articles"]
+                }).status_code, 422)
+                self.assertEqual(client.post(source_endpoint, headers=headers, json={
+                    **catalog_source, "policy_status": "pending"
+                }).status_code, 422)
+                added = client.post(source_endpoint, headers=headers, json=catalog_source)
+                self.assertEqual(added.status_code, 200, added.text)
+                added_id = added.json()["id"]
+                run_path = f"{source_endpoint}/{added_id}/crawl"
+                self.assertEqual(client.post(run_path, headers=headers, json={
+                    "url": "https://example.net/other"
+                }).status_code, 422)
+                queued = client.post(run_path, headers=headers, json={
+                    "url": "https://example.net/articles/1"
+                })
+                self.assertEqual(queued.status_code, 200, queued.text)
+                changed = client.put(f"{source_endpoint}/{added_id}", headers=headers,
+                                     json={**catalog_source, "enabled": False})
+                self.assertEqual(changed.status_code, 200, changed.text)
+                self.assertEqual(client.get("/admin", headers=headers).status_code, 200)
+                self.assertEqual(client.get("/sitemap.xml").status_code, 200)
+                self.assertIn("dideban_jobs", client.get("/metrics", headers=headers).text)
+            boundary = datetime.fromtimestamp((int(now.timestamp()) // 1800 + 8) * 1800, timezone.utc)
+            with db.begin() as conn:
+                execute(conn, "UPDATE sources SET cooldown_until=NULL, next_due=:due WHERE id=:id",
+                        due=boundary, id=source)
+                execute(conn, "UPDATE jobs SET state='done' WHERE source_id=:id", id=source)
+            for index, jitter in enumerate((4, 1, 3, 2)):
+                tick = boundary + timedelta(minutes=30 * index, seconds=jitter)
+                schedule(db, tick)
+                with db.begin() as conn:
+                    execute(conn, "UPDATE jobs SET state='done' WHERE source_id=:id", id=source)
+            with db.connect() as conn:
+                self.assertEqual(execute(conn, """
+                    SELECT count(*) FROM jobs WHERE source_id=:id AND slot>=:start AND kind='index'
+                """, id=source, start=boundary).scalar(), 4)

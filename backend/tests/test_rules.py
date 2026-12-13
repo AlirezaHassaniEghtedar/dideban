@@ -1,10 +1,17 @@
-import unittest
-from io import BytesIO
-from importlib.util import find_spec
 import socket
+import unittest
+from importlib.util import find_spec
+from io import BytesIO
 from unittest.mock import patch
 
-from app.net import FetchError, addresses, allowed_by_robots, canonical, in_scope, robots_permissions
+from app.net import (
+    FetchError,
+    addresses,
+    allowed_by_robots,
+    canonical,
+    in_scope,
+    robots_permissions,
+)
 from app.processing import assess, document
 
 

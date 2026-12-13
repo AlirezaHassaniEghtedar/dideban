@@ -1,13 +1,16 @@
 """Bounded HTTPS for reviewed public sources."""
 import http.client
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 import ipaddress
 import re
 import socket
 import ssl
 import time
+import zlib
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote, unquote, unquote_plus, urljoin, urlsplit, urlunsplit
+
+from bs4 import BeautifulSoup
 
 
 class FetchError(Exception):
@@ -78,39 +81,60 @@ def addresses(host, port):
 
 class PublicHTTPS(http.client.HTTPSConnection):
     def connect(self):
-        family, kind, protocol, _, endpoint = addresses(self.host, self.port)[0]
-        with socket.socket(family, kind, protocol) as raw:
-            raw.settimeout(self.timeout)
-            raw.connect(endpoint)
-            self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+        endpoints = addresses(self.host, self.port)
+        attempt_timeout = min(3, self.timeout / len(endpoints))
+        failure = None
+        for family, kind, protocol, _, endpoint in endpoints:
+            try:
+                with socket.socket(family, kind, protocol) as raw:
+                    raw.settimeout(attempt_timeout)
+                    raw.connect(endpoint)
+                    self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+                    self.sock.settimeout(self.timeout)
+                return
+            except OSError as error:
+                failure = error
+        raise failure or TimeoutError()
 
 
-def request(url, user_agent, *, max_bytes=2_000_000, headers=None):
+def request(url, user_agent, *, max_bytes=2_000_000, headers=None, method="GET", payload=None):
     u = urlsplit(canonical(url))
     client = PublicHTTPS(u.hostname, timeout=8, context=ssl.create_default_context())
     limit = time.monotonic() + 20
     try:
         target = u.path + ("?" + u.query if u.query else "")
-        client.request("GET", target, headers={
-            "User-Agent": user_agent, "Accept-Encoding": "identity", **(headers or {}),
+        client.request(method, target, body=payload, headers={
+            "User-Agent": user_agent, "Accept-Encoding": "gzip, identity", **(headers or {}),
         })
         with client.getresponse() as response:
             meta = dict((key.lower(), value) for key, value in response.getheaders())
             if response.status != 200:
                 return response.status, meta, b""
-            if meta.get("content-encoding", "identity").lower() != "identity":
+            encoding = meta.get("content-encoding", "identity").strip().lower()
+            if encoding not in {"identity", "gzip"}:
                 raise FetchError("unsupported_encoding")
+            decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding == "gzip" else None
             length = meta.get("content-length", "")
-            if length.isdecimal() and int(length) > max_bytes:
+            wire_limit = max_bytes + (65536 if decoder else 0)
+            if length.isdecimal() and int(length) > wire_limit:
                 raise FetchError("size_limit")
             content = bytearray()
-            while block := response.read1(min(65536, max_bytes + 1 - len(content))):
-                content.extend(block)
-                if len(content) > max_bytes:
+            received = 0
+            while block := response.read1(min(65536, wire_limit + 1 - received)):
+                received += len(block)
+                decoded = decoder.decompress(block, max_bytes + 1 - len(content)) if decoder else block
+                content.extend(decoded)
+                if len(content) > max_bytes or received > wire_limit:
                     raise FetchError("size_limit")
                 if time.monotonic() > limit:
                     raise FetchError("read_deadline", True)
+                if decoder and decoder.unused_data:
+                    raise FetchError("invalid_gzip")
+            if decoder and not decoder.eof:
+                raise FetchError("invalid_gzip")
             return response.status, meta, bytes(content)
+    except zlib.error:
+        raise FetchError("invalid_gzip") from None
     except ssl.SSLError:
         raise FetchError("tls_error", True) from None
     except TimeoutError:
@@ -140,12 +164,10 @@ def check_status(status, headers):
 
 def robots_permissions(data, agent):
     # Match the most specific applicable group and path rules, including wildcard groups.
-    if b"\x00" in data:
-        raise FetchError("invalid_robots")
     groups = []
     agents, rules = [], []
     directives = {"allow", "disallow", "crawl-delay"}
-    for line in data.decode("utf-8-sig").splitlines():
+    for line in data.decode("utf-8-sig", errors="replace").splitlines():
         field, _, value = line.split("#", 1)[0].partition(":")
         field, value = field.strip().lower(), value.strip()
         if field == "user-agent":
@@ -181,29 +203,64 @@ def allowed_by_robots(url, rules):
     return max(matches, default=(0, True))[1]
 
 
-def fetch(raw, source, agent):
+REDIRECTS = {301, 302, 303, 307, 308}
+
+
+def robots_for(host, agent, delay):
+    url = f"https://{host}/robots.txt"
+    base = host.removeprefix("www.")
+    for hop in range(6):
+        time.sleep(delay)
+        try:
+            status, headers, body = request(url, agent, max_bytes=512_000)
+            if status in {404, 410}:
+                return []
+            if status in REDIRECTS and headers.get("location"):
+                url = canonical(urljoin(url, headers["location"]))
+                if urlsplit(url).hostname not in {base, f"www.{base}"}:
+                    raise FetchError("redirect_scope")
+                if hop == 5:
+                    raise FetchError("redirect_limit")
+                continue
+            check_status(status, headers)
+        except FetchError as error:
+            raise FetchError("robots_" + error.code, error.retryable, error.retry_after) from None
+        media = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if media == "text/html" or body.lstrip().startswith(b"<"):
+            plain = body.lstrip()
+            if plain.startswith(b"<"):
+                soup = BeautifulSoup(plain, "html.parser")
+                for tag in soup(["script", "style", "head"]):
+                    tag.decompose()
+                candidates = [tag.get_text() for tag in soup.find_all("pre")] or [soup.get_text("\n")]
+                body = "\n".join(candidates).encode("utf-8")
+            if not re.search(rb"(?im)^\s*user-agent\s*:", body):
+                raise FetchError("robots_unrecognized_html", True)
+        elif media != "text/plain":
+            raise FetchError("robots_invalid_type", True)
+        return robots_permissions(body, agent)
+    raise AssertionError("unreachable")
+
+
+def source_scope(url, source):
+    prefixes = source.get("allowed_path_prefixes") or [source["path_prefix"]]
+    return any(in_scope(url, source["host"], prefix) for prefix in prefixes)
+
+
+def fetch(raw, source, agent, *, rules_for=robots_for):
     url = canonical(raw)
     host = source["host"]
-    if not in_scope(url, host, source["path_prefix"]):
+    if not source_scope(url, source):
         raise FetchError("out_of_scope")
-    time.sleep(source["delay_seconds"])
-    status, headers, robots = request(f"https://{host}/robots.txt", agent, max_bytes=500_000)
-    # Ambiguous policies require review, including redirects and failed policy lookups.
-    check_status(status, headers)
-    if not headers.get("content-type", "").lower().startswith("text/plain"):
-        raise FetchError("invalid_robots_type")
-    try:
-        rules = robots_permissions(robots, agent)
-    except UnicodeDecodeError:
-        raise FetchError("invalid_robots") from None
-    for _ in range(4):
-        if not in_scope(url, host, source["path_prefix"]):
+    rules = rules_for(host, agent, source["delay_seconds"])
+    for _ in range(6):
+        if not source_scope(url, source):
             raise FetchError("out_of_scope")
         if not allowed_by_robots(url, rules):
             raise FetchError("robots_denied")
         time.sleep(source["delay_seconds"])
         status, headers, body = request(url, agent)
-        if status in (301, 302, 303, 307, 308) and headers.get("location"):
+        if status in REDIRECTS and headers.get("location"):
             url = canonical(urljoin(url, headers["location"]))
             continue
         check_status(status, headers)

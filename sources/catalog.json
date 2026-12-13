@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "entry_url": "https://amriyeh.msrt.ir/",
+      "allowed_path_prefixes": ["/"],
+      "organization": "وزارت علوم، تحقیقات و فناوری",
+      "organization_type": "ministry",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://amriyeh.msrt.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Lead only. ISTT points to this portal; the local robots request timed out. Acquisition and evidence retention rights are unverified."
+    },
+    {
+      "entry_url": "https://event.istt.ir/forms",
+      "allowed_path_prefixes": ["/forms"],
+      "organization": "شهرک علمی و تحقیقاتی اصفهان",
+      "organization_type": "science-park",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://event.istt.ir/privacy",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Lead only. Robots and forms returned HTTP 200. The forms page is program guidance. The linked privacy page and evidence retention rights are unverified."
+    },
+    {
+      "entry_url": "https://aghigh.ac.ir/news-and-announcements/news-archive",
+      "allowed_path_prefixes": ["/news-and-announcements"],
+      "organization": "مؤسسه آموزش عالی عقیق",
+      "organization_type": "higher-education",
+      "primary_source": false,
+      "enabled": false,
+      "policy_url": "https://aghigh.ac.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Lead only. Robots returned HTTP 200; direct archive probe returned 404. Acquisition and retention rights are unverified."
+    },
+    {
+      "entry_url": "https://www.isna.ir/rss/tp/536",
+      "allowed_path_prefixes": ["/rss/tp/536", "/news"],
+      "organization": "خبرگزاری دانشجویان ایران",
+      "organization_type": "news",
+      "primary_source": false,
+      "enabled": false,
+      "policy_url": "https://www.isna.ir/robots.txt",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Lead only. This session's robots-checked RSS probe returned HTTP 200 with 31 distinct links. Ongoing acquisition and retention rights are unverified."
+    },
+    {
+      "entry_url": "https://www.ict.gov.ir/fa/news/rss/1/,/5",
+      "allowed_path_prefixes": ["/fa/news/rss/1/,/5", "/fa/news"],
+      "organization": "وزارت ارتباطات و فناوری اطلاعات",
+      "organization_type": "ministry",
+      "primary_source": true,
+      "enabled": false,
+      "policy_url": "https://www.ict.gov.ir/",
+      "reviewed_until": "2026-12-13",
+      "policy_notes": "Lead only. The linked news feed returned HTTP 200 with 100 distinct links at the configured parser cap. The homepage reserves publisher rights. Scope and retention authorization remain unverified."
+    }
+  ]
+}

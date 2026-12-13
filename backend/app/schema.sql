@@ -102,3 +102,28 @@ CREATE INDEX IF NOT EXISTS moderation_document ON moderation(opportunity_id, doc
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS depth smallint NOT NULL DEFAULT 0 CHECK (depth BETWEEN 0 AND 2);
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS recheck_needed boolean NOT NULL DEFAULT false;
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS cooldown_until timestamptz;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS allowed_path_prefixes text[];
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS organization_type text NOT NULL DEFAULT 'other';
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS policy_status text NOT NULL DEFAULT 'approved'
+    CHECK (policy_status IN ('pending','approved'));
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS deadline_precision text NOT NULL DEFAULT 'unknown';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS fields jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE TABLE IF NOT EXISTS opportunity_observations (
+    opportunity_id uuid NOT NULL REFERENCES opportunities(id),
+    document_id bigint NOT NULL REFERENCES documents(id),
+    observed_at timestamptz NOT NULL,
+    PRIMARY KEY(opportunity_id, document_id)
+);
+CREATE TABLE IF NOT EXISTS robots_cache (
+    host text NOT NULL,
+    agent text NOT NULL,
+    rules jsonb NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY(host, agent)
+);
+CREATE TABLE IF NOT EXISTS service_heartbeats (
+    service text PRIMARY KEY,
+    last_seen timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS score smallint NOT NULL DEFAULT 0;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;

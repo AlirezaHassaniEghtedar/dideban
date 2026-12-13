@@ -1,7 +1,7 @@
 """Run bounded PDF text extraction in a disposable child process."""
-from io import BytesIO
 import json
 import sys
+from io import BytesIO
 
 from pypdf import PdfReader
 

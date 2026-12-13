@@ -1,14 +1,13 @@
 """Deterministic Persian discovery queries and provider contracts."""
+import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Protocol
 from urllib.parse import urlencode
-import json
 
 import jdatetime
 
 from .net import FetchError, canonical, check_status, request
-
 
 FAMILIES = (
     "فراخوان جذب امریه دانشگاه",
@@ -50,6 +49,16 @@ class SearchProvider(Protocol):
     def search(self, query: Query) -> list[tuple[int, str]]: ...
 
 
+def ranked_urls(results, start=0):
+    ranked = []
+    for rank, result in enumerate(results[:10], start=start + 1):
+        try:
+            ranked.append((rank, canonical(result["url"])))
+        except (FetchError, KeyError, TypeError):
+            continue
+    return ranked
+
+
 @dataclass(frozen=True)
 class Brave:
     api_key: str
@@ -68,10 +77,25 @@ class Brave:
         )
         check_status(status, headers)
         payload = json.loads(body)
-        ranked = []
-        for rank, result in enumerate(payload.get("web", {}).get("results", [])[:10], start=1):
-            try:
-                ranked.append((query.page * 10 + rank, canonical(result["url"])))
-            except (FetchError, KeyError, TypeError):
-                continue
-        return ranked
+        return ranked_urls(payload.get("web", {}).get("results", []), start=query.page * 10)
+
+
+@dataclass(frozen=True)
+class Tavily:
+    api_key: str
+    agent: str
+
+    def search(self, query: Query) -> list[tuple[int, str]]:
+        if query.page or query.freshness or query.country != "ALL":
+            raise ValueError("This Tavily adapter supports one global results page")
+        parameters = {"query": query.text, "search_depth": "basic", "max_results": 10,
+                      "auto_parameters": False, "include_raw_content": False, "include_answer": False}
+        if query.language:
+            parameters["language"] = query.language
+        status, headers, body = request(
+            "https://api.tavily.com/search", self.agent, method="POST",
+            payload=json.dumps(parameters).encode("utf-8"), max_bytes=500_000,
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.api_key},
+        )
+        check_status(status, headers)
+        return ranked_urls(json.loads(body).get("results", []))
