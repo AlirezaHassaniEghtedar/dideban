@@ -1,5 +1,13 @@
 # Task ledger
 
+## Source follow-up
+
+- Researched 12 targets using the production HTTPS and robots checks. Five returned pages and one was a historical secondary notice whose publisher terms prohibit automated collection.
+- Added catalog-managed updates, audited operator settings, and public empty-state diagnostics.
+- Verified public date-review separation with synthetic notices in disposable PostgreSQL.
+- Ran one real-catalog cycle. All sources remain disabled pending valid notice entry points and policy verification, and the worker found no work.
+- Captured the updated empty home and admin in Chromium. Compose, live publication and 30-document calibration remain blocked. [Acceptance](acceptance.md)
+
 ## 2026-12-13 repair
 
 - Reproduced the scheduling, robots, gzip, markup and Persian date regressions.

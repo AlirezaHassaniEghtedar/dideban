@@ -13,6 +13,6 @@ Search and feed entries supply leads. Each publisher needs an identified operato
 
 Persistent metadata currently excludes raw response bodies. A source should explicitly permit retaining and displaying factual title/date evidence. Automatic publication starts disabled for each source. Establish extraction accuracy across representative, permitted notices before enabling it.
 
-The [catalog](../sources/catalog.json) lists the five proposed publishers and the unresolved review reason for each. Two feeds returned parseable responses on 2026-12-13. The public count stays empty until permitted notices are acquired and published. [Repair evidence](../artifacts/live-verification/repair-2026-12-13.json)
+The [catalog](../sources/catalog.json) lists 12 disabled leads and the review reason for each. The follow-up records per-target robots and HTTPS results. An explicit authorization for storing a captured page is required before check-in as a real fixture. Store permitted fixtures with their URLs, timestamps and hashes. [Follow-up research](../artifacts/source-research.json)
 
 The optional Tavily adapter uses a bounded basic search request and retains candidate URLs and ranks only after the operator sets `TAVILY_STORAGE_AUTHORIZED=1`. Confirm region, account eligibility, rights and budget before enabling `TAVILY_ENABLED` and configuring `TAVILY_SEARCH_API_KEY` and `TAVILY_DAILY_REQUEST_LIMIT`. [Tavily Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) · [Tavily terms](https://www.tavily.com/terms)

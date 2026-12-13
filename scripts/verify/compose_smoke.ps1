@@ -14,6 +14,7 @@ try {
     if ($ready.status -ne 'ready') { throw 'API is not ready.' }
     Write-Output "API ready. Monitored sources: $($freshness.monitored_sources). Active: $($freshness.active_count)."
     if (-not $SourceId) { throw 'BLOCKED: pass -SourceId for an explicitly reviewed, enabled source.' }
+    $started = [DateTimeOffset]::UtcNow
     $adminToken = $env:DIDEBAN_ADMIN_TOKEN
     if (-not $adminToken) {
         $tokenLine = Get-Content -LiteralPath .env | Where-Object { $_ -match '^\s*DIDEBAN_ADMIN_TOKEN\s*=' } | Select-Object -First 1
@@ -27,8 +28,16 @@ try {
         $result = $status.jobs | Where-Object id -EQ $job.job_id
         if ($result.state -eq 'done') {
             $source = $status.sources | Where-Object id -EQ $SourceId
-            if (-not $source.last_success) { throw 'Completed job has no recorded source success.' }
+            if (-not $source.last_success -or [DateTimeOffset]::Parse($source.last_success) -lt $started) {
+                throw 'Completed job has no new recorded source success.'
+            }
+            $latest = Invoke-RestMethod "$base/api/v1/freshness"
+            $opportunities = Invoke-RestMethod "$base/api/v1/opportunities?status=all"
+            if (-not $latest.last_successful_fetch -or [DateTimeOffset]::Parse($latest.last_successful_fetch) -lt $started) {
+                throw 'Public freshness does not show a successful fetch from this run.'
+            }
             Write-Output "Job $($job.job_id) completed. Last successful fetch: $($source.last_success)."
+            Write-Output "Public opportunities in first page: $(@($opportunities.items).Count)."
             return
         }
         if ($result.state -eq 'failed') { throw "Job $($job.job_id) failed with $($result.last_error)." }

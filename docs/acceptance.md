@@ -1,5 +1,19 @@
 # Acceptance record
 
+## Source and empty-state follow-up — 2026-12-13
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Direct source research | PASS for diagnostics | 12 robots-checked targets were investigated. Seven robots files returned HTTP 200, five target pages returned HTTP 200, one 403 and one 404. Four other probes timed out at robots and one failed TLS before the page. [Source research](../artifacts/source-research.json) |
+| Relevant primary publisher enabled | BLOCKED | The reachable government and news feeds contained zero recruitment-like links in the samples. An old secondary report parsed as amriyeh but its publisher terms exclude automated collection. The science and ICT recruitment portals returned robots timeout and TLS error respectively. |
+| Real corpus and extraction benchmark | BLOCKED | `score_corpus.py artifacts/benchmark/corpus.json .local/captures` reported `insufficient_distinct_labelled_documents`, sample size 0 of 30. The fetched secondary report was inspected as historical metadata. Its deadline wording prompted a synthetic regression test. No raw publisher capture was retained. |
+| Catalog refresh, settings, and public state | PASS | `python -m ruff check backend scripts/verify` reported `All checks passed!`. With a fresh native PostgreSQL fixture database, `python -m pytest -q` reported `22 passed, 8 subtests passed`. Coverage includes audited flag overrides, deadline evidence, exclusion from the active count, and database-derived empty reasons. |
+| Disposable live cycle | BLOCKED | `e2e_live.py --live --database dideban_live_smoke_followup` ran migrations and one schedule invocation at `2026-12-13T19:00:25.688048+00:00`. Twelve catalog sources were loaded, all disabled. Jobs 0, documents 0, published 0, date review 0, review 0, irrelevant 0. The worker found no work. |
+| Docker Compose | BLOCKED | `powershell -NoProfile -File scripts/verify/compose_smoke.ps1` returned `BLOCKED: Docker executable is unavailable.` [Owner commands](runbook.md) |
+| Browser home and admin | PASS for empty state | `python scripts/verify/browser.py` on the native stack verified empty-state RTL at 360, 390, 768, 1024 and 1440 px, authenticated admin, and zero captured console or network errors. A real-data screenshot remains blocked by the live publication gate. [Browser report](../artifacts/browser-followup/report.json) |
+
+Digiato's published terms specifically bar automated or semi-automated data collection. The diagnostic record captures a one-off analysis before that restriction was identified. Repeat probes and startup crawling exclude this source. [Publisher terms](https://digiato.com/terms-of-use)
+
 ## Repair verification — 2026-12-13, Asia/Tehran
 
 | Gate | Status | Evidence |

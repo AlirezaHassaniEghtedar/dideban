@@ -11,5 +11,7 @@ RUN case "${TARGETARCH:-amd64}" in \
     && useradd --uid 10001 --no-create-home dideban
 COPY backend/app app
 COPY sources sources
+COPY scripts/verify/e2e_live.py scripts/verify/source_research.py scripts/verify/
+ENV PYTHONPATH=/service
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 10001

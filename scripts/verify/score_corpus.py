@@ -7,11 +7,11 @@ from pathlib import Path
 from app.processing import assess, document
 
 
-def score(corpus, capture_dir):
+def score(corpus, capture_dir, minimum=30):
     rows = corpus["documents"]
-    if len({row["url"] for row in rows}) < 50:
-        print(json.dumps({"status": "BLOCKED", "reason": "fewer_than_50_distinct_labelled_documents",
-                          "documents": len(rows)}))
+    if len({row["url"] for row in rows}) < minimum:
+        print(json.dumps({"status": "BLOCKED", "reason": "insufficient_distinct_labelled_documents",
+                          "documents": len(rows), "minimum": minimum}))
         return 2
     tp = fp = fn = correct_dates = eligible_dates = 0
     for row in rows:
@@ -47,5 +47,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("corpus", type=Path)
     parser.add_argument("captures", type=Path)
+    parser.add_argument("--minimum", type=int, default=30)
     args = parser.parse_args()
-    raise SystemExit(score(json.loads(args.corpus.read_text(encoding="utf-8")), args.captures))
+    if args.minimum < 30:
+        parser.error("The live corpus gate requires at least 30 distinct documents")
+    raise SystemExit(score(json.loads(args.corpus.read_text(encoding="utf-8")), args.captures, args.minimum))

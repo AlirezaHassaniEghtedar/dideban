@@ -2,6 +2,24 @@
 
 ## Verify this revision
 
+Run source research from Windows with a public contact and a separate output file. The input list excludes known publisher automation restrictions:
+
+```powershell
+$env:PYTHONPATH = 'backend'
+python scripts/verify/source_research.py sources/research-urls.txt --contact 'your-address@example.org' --output .local/source-research-owner.json
+```
+
+After validating Docker startup, run the opt-in catalog cycle against a fresh database in the Compose stack:
+
+```powershell
+powershell -File scripts/make_env.ps1 -Contact 'your-address@example.org'
+docker compose up -d --build --wait
+docker compose exec -T postgres createdb -U dideban dideban_live_smoke_owner
+docker compose run --rm --no-deps worker python scripts/verify/e2e_live.py --live --database dideban_live_smoke_owner
+```
+
+Skip the generator if you already configured `.env`. The cycle verifies entries approved in the versioned catalog. An operator source enabled on the running database can instead be checked with the Compose smoke script and its `-SourceId` argument. For the real-data browser gate, set `DIDEBAN_VERIFY_EXPECT_DATA=1` and point the browser verifier at an instance that contains published verified notices.
+
 On Windows, create an empty PostgreSQL database whose name starts with `dideban_test`. Set `DIDEBAN_TEST_DATABASE_URL` to that database and install the dev requirements. If OpenSSL is installed outside PATH, set `DIDEBAN_TEST_OPENSSL` to its executable to include the disposable HTTPS test.
 
 ```powershell
