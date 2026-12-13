@@ -1,0 +1,106 @@
+"""Controlled integration test. Use a new disposable database named dideban_test."""
+from datetime import datetime, timedelta, timezone
+import os
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+import jdatetime
+from sqlalchemy.engine import make_url
+
+from app.main import app
+from app.net import FetchError
+from app.pipeline import TEHRAN, claim, engine, execute, migrate, process, schedule
+
+
+@unittest.skipUnless(os.getenv("DIDEBAN_TEST_DATABASE_URL"), "requires an isolated PostgreSQL database")
+class PipelineTest(unittest.TestCase):
+    def test_fixture_trace(self):
+        url = os.environ["DIDEBAN_TEST_DATABASE_URL"]
+        if not (make_url(url).database or "").startswith("dideban_test"):
+            self.fail("The integration test requires an empty database with a dideban_test prefix")
+        env = {"DATABASE_URL": url, "DIDEBAN_CRAWLER_CONTACT": "fixture@example.org",
+               "DIDEBAN_ADMIN_TOKEN": "a-synthetic-token-for-the-controlled-test", "BRAVE_ENABLED": "0"}
+        with patch.dict(os.environ, env):
+            db = engine()
+            self.addCleanup(db.dispose)
+            migrate(db)
+            now = datetime.now(timezone.utc)
+            today = now.astimezone(TEHRAN).date()
+            with db.begin() as conn:
+                if execute(conn, "SELECT count(*) FROM cycles").scalar():
+                    self.fail("Use a new disposable integration database")
+                source = execute(conn, """
+                    INSERT INTO sources(host,entry_url,path_prefix,organization,policy_url,policy_notes,
+                        reviewed_until,primary_source,auto_publish,interval_seconds,delay_seconds,next_due)
+                    VALUES ('example.org','https://example.org/notices','/notices','ناشر آزمایشی',
+                        'https://example.org/policy','Synthetic fixture',:review,true,true,1800,2,:due)
+                    RETURNING id
+                """, review=today + timedelta(days=10), due=now).scalar_one()
+            self.assertTrue(schedule(db, now))
+            self.assertFalse(schedule(db, now))
+            worker = uuid4()
+            index = claim(db, worker)
+            self.assertEqual(index["source_id"], source)
+            index_html = b'<main><h1>Index</h1><a href="/notices/1">Notice</a><a href="https://example.net/2">Unknown</a></main>'
+            with patch("app.pipeline.fetch", return_value=(index["target"], {"content-type": "text/html"}, index_html)):
+                process(db, index)
+            notice = claim(db, worker)
+            self.assertEqual(notice["kind"], "notice")
+            with db.begin() as conn:
+                self.assertEqual(execute(conn, "SELECT count(*) FROM candidates").scalar(), 2)
+                execute(conn, "UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=:id", id=notice["id"])
+            recovered = claim(db, uuid4())
+            self.assertEqual(recovered["id"], notice["id"])
+            self.assertEqual(recovered["attempts"], 2)
+            deadline = jdatetime.date.fromgregorian(date=today + timedelta(days=4)).strftime("%Y/%m/%d")
+            notice_html = f'<article><h1>فراخوان جذب امریه آزمایشی</h1><p>مهلت ثبت نام {deadline}</p></article>'.encode()
+            mocked_response = (notice["target"], {"content-type": "text/html"}, notice_html)
+            with patch("app.pipeline.fetch", return_value=mocked_response):
+                process(db, recovered)
+                process(db, notice)
+            self.assertIsNone(claim(db, worker))
+            with TestClient(app) as client:
+                ready = client.get("/health/ready")
+                self.assertEqual(ready.status_code, 200, ready.text)
+                findings = client.get("/api/v1/opportunities", params={"q": "امريه"}).json()["items"]
+                self.assertEqual(len(findings), 1)
+                notice_id = findings[0]["id"]
+                detail = client.get(f"/api/v1/opportunities/{notice_id}")
+                self.assertEqual(detail.json()["evidence"]["deadline"], deadline)
+                self.assertIn("دیده‌بان خدمت", client.get("/").text)
+                self.assertEqual(client.get(f"/opportunity/{notice_id}").status_code, 200)
+                self.assertEqual(client.get("/api/v1/admin/status").status_code, 401)
+                headers = {"Authorization": "Bearer " + env["DIDEBAN_ADMIN_TOKEN"]}
+                self.assertEqual(client.get("/api/v1/admin/status", headers=headers).json()["queue"], {"done": 2})
+                self.assertTrue(schedule(db, now + timedelta(minutes=30)))
+                failed_index = claim(db, worker)
+                with patch("app.pipeline.fetch", side_effect=FetchError("http_429", True, 3600)):
+                    process(db, failed_index)
+                with db.connect() as conn:
+                    retry = execute(conn, "SELECT state,last_error FROM jobs WHERE id=:id",
+                                    id=failed_index["id"]).one()
+                    self.assertEqual(retry, ("queued", "http_429"))
+                    self.assertTrue(execute(conn, """
+                        SELECT cooldown_until > now() FROM sources WHERE id=:id
+                    """, id=source).scalar())
+                with db.begin() as conn:
+                    execute(conn, "UPDATE opportunities SET deadline=:old", old=today - timedelta(days=1))
+                self.assertEqual(client.get("/api/v1/freshness").json()["active_count"], 0)
+                self.assertEqual(len(client.get("/api/v1/opportunities?status=expired").json()["items"]), 1)
+                self.assertIn("آرشیو اطلاعیه‌ها", client.get("/?status=expired").text)
+                with db.begin() as conn:
+                    execute(conn, "UPDATE opportunities SET state='review'")
+                review_item = client.get("/api/v1/admin/review", headers=headers).json()["items"][0]
+                endpoint = f"/api/v1/admin/opportunities/{notice_id}/moderate"
+                approval = {"document_id": review_item["document_id"], "decision": "approve",
+                            "reason": "Controlled source evidence review"}
+                self.assertEqual(client.post(endpoint, json=approval, headers=headers).json()["state"], "published")
+                self.assertEqual(client.post(endpoint, json=approval, headers=headers).status_code, 409)
+                self.assertEqual(client.post(
+                    endpoint, json={**approval, "decision": "retract"}, headers=headers
+                ).json()["state"], "retracted")
+                self.assertEqual(client.get(f"/api/v1/opportunities/{notice_id}").status_code, 404)
+                with db.connect() as conn:
+                    self.assertEqual(execute(conn, "SELECT count(*) FROM moderation").scalar(), 2)

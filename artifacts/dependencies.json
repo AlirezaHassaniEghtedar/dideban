@@ -1,0 +1,430 @@
+{
+  "python": [
+    {
+      "package": "annotated-doc",
+      "version": "0.0.7",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "annotated-doc",
+      "version": "0.0.7",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "annotated-types",
+      "version": "0.8.0",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "annotated-types",
+      "version": "0.8.0",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "anyio",
+      "version": "4.16.0",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "anyio",
+      "version": "4.16.0",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "beautifulsoup4",
+      "version": "4.15.0",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": "MIT License"
+    },
+    {
+      "package": "beautifulsoup4",
+      "version": "4.15.0",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": "MIT License"
+    },
+    {
+      "package": "click",
+      "version": "8.5.1",
+      "platform": "linux-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "click",
+      "version": "8.5.1",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "defusedxml",
+      "version": "0.7.1",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Python Software Foundation License"
+      ],
+      "short_license_field": "PSFL"
+    },
+    {
+      "package": "defusedxml",
+      "version": "0.7.1",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: Python Software Foundation License"
+      ],
+      "short_license_field": "PSFL"
+    },
+    {
+      "package": "fastapi",
+      "version": "0.168.0",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "fastapi",
+      "version": "0.168.0",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "h11",
+      "version": "0.16.0",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": "MIT"
+    },
+    {
+      "package": "h11",
+      "version": "0.16.0",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": "MIT"
+    },
+    {
+      "package": "httpcore2",
+      "version": "2.18.1",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "httpx2",
+      "version": "2.18.1",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [
+        "License :: OSI Approved :: BSD License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "idna",
+      "version": "3.22",
+      "platform": "linux-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "idna",
+      "version": "3.22",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "jalali_core",
+      "version": "1.0.1",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [],
+      "short_license_field": "LGPL-2.1-or-later"
+    },
+    {
+      "package": "jalali_core",
+      "version": "1.0.1",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [],
+      "short_license_field": "LGPL-2.1-or-later"
+    },
+    {
+      "package": "jdatetime",
+      "version": "6.1.1",
+      "platform": "linux-x64",
+      "license_expression": "PSF-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "jdatetime",
+      "version": "6.1.1",
+      "platform": "windows-x64",
+      "license_expression": "PSF-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "opentelemetry-api",
+      "version": "1.46.1",
+      "platform": "linux-x64",
+      "license_expression": "Apache-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "opentelemetry-api",
+      "version": "1.46.1",
+      "platform": "windows-x64",
+      "license_expression": "Apache-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "psycopg2-binary",
+      "version": "2.9.13",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)"
+      ],
+      "short_license_field": "LGPL with exceptions"
+    },
+    {
+      "package": "psycopg2-binary",
+      "version": "2.9.13",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [
+        "License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)"
+      ],
+      "short_license_field": "LGPL with exceptions"
+    },
+    {
+      "package": "pydantic",
+      "version": "2.14.4",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "pydantic",
+      "version": "2.14.4",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "pydantic_core",
+      "version": "2.50.5",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "pydantic_core",
+      "version": "2.50.5",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "pypdf",
+      "version": "7.3.1",
+      "platform": "linux-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "pypdf",
+      "version": "7.3.1",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "soupsieve",
+      "version": "4.1.4",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "soupsieve",
+      "version": "4.1.4",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [
+        "License :: OSI Approved :: MIT License"
+      ],
+      "short_license_field": null
+    },
+    {
+      "package": "SQLAlchemy",
+      "version": "2.1.10",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "SQLAlchemy",
+      "version": "2.1.10",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "starlette",
+      "version": "1.10.0",
+      "platform": "linux-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "starlette",
+      "version": "1.10.0",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "truststore",
+      "version": "0.10.5",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "typing-inspection",
+      "version": "0.4.5",
+      "platform": "linux-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "typing-inspection",
+      "version": "0.4.5",
+      "platform": "windows-x64",
+      "license_expression": "MIT",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "typing_extensions",
+      "version": "4.16.0",
+      "platform": "linux-x64",
+      "license_expression": "PSF-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "typing_extensions",
+      "version": "4.16.0",
+      "platform": "windows-x64",
+      "license_expression": "PSF-2.0",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "tzdata",
+      "version": "2026.6",
+      "platform": "linux-x64",
+      "license_expression": null,
+      "license_classifiers": [],
+      "short_license_field": "Apache-2.0"
+    },
+    {
+      "package": "tzdata",
+      "version": "2026.6",
+      "platform": "windows-x64",
+      "license_expression": null,
+      "license_classifiers": [],
+      "short_license_field": "Apache-2.0"
+    },
+    {
+      "package": "uvicorn",
+      "version": "0.56.0",
+      "platform": "linux-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    },
+    {
+      "package": "uvicorn",
+      "version": "0.56.0",
+      "platform": "windows-x64",
+      "license_expression": "BSD-3-Clause",
+      "license_classifiers": [],
+      "short_license_field": null
+    }
+  ],
+  "font": {
+    "name": "Vazirmatn",
+    "distribution": "@fontsource-variable/vazirmatn@5.3.1",
+    "license": "OFL-1.1",
+    "package_sha256": "398fb9ba96fc62f2f547981da241cace8f1849a02d81a2c6c7db2cb9d525b013"
+  }
+}

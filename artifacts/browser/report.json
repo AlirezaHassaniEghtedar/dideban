@@ -1,0 +1,45 @@
+{
+  "observations": [
+    {
+      "width": 360,
+      "rtl": true,
+      "horizontal_overflow": false,
+      "keyboard_skip_link": true,
+      "filter_url_persisted": true,
+      "screenshot": "artifacts\\browser\\empty-360.png"
+    },
+    {
+      "width": 390,
+      "rtl": true,
+      "horizontal_overflow": false,
+      "keyboard_skip_link": true,
+      "filter_url_persisted": true,
+      "screenshot": "artifacts\\browser\\empty-390.png"
+    },
+    {
+      "width": 768,
+      "rtl": true,
+      "horizontal_overflow": false,
+      "keyboard_skip_link": true,
+      "filter_url_persisted": true,
+      "screenshot": "artifacts\\browser\\empty-768.png"
+    },
+    {
+      "width": 1024,
+      "rtl": true,
+      "horizontal_overflow": false,
+      "keyboard_skip_link": true,
+      "filter_url_persisted": true,
+      "screenshot": "artifacts\\browser\\empty-1024.png"
+    },
+    {
+      "width": 1440,
+      "rtl": true,
+      "horizontal_overflow": false,
+      "keyboard_skip_link": true,
+      "filter_url_persisted": true,
+      "screenshot": "artifacts\\browser\\empty-1440.png"
+    }
+  ],
+  "errors": []
+}

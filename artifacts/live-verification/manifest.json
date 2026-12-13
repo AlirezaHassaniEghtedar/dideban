@@ -1,0 +1,54 @@
+{
+  "date_tehran": "2026-12-12",
+  "environment": "Windows 10 build 19045, Python 3.13.1 x64, PostgreSQL 17.5 native, Docker unavailable",
+  "commit_id": null,
+  "live_discovery_spike": {
+    "status": "PASS",
+    "command": ".venv/Scripts/python.exe scripts/verify/probe_feed.py https://www.isna.ir/rss/tp/536",
+    "exit_code": 0,
+    "retrieval_started_utc": "2026-12-12T09:52:44.446772+00:00",
+    "url": "https://www.isna.ir/rss/tp/536",
+    "route": "publisher RSS with same-origin robots check",
+    "http_status": 200,
+    "content_type": "application/rss+xml",
+    "body_bytes": 53951,
+    "sha256": "ced1c2a3c6c65c423b01f3fa1d31c0045b8f854158496307e6a69a2194fe9bd0",
+    "distinct_links": 31,
+    "qualifying_unseeded_domains": 0,
+    "stored_production_documents": 0,
+    "published_live_opportunities": 0,
+    "run_id": null,
+    "limitation": "One read-only feed probe. No feed-linked pages were fetched and publisher authorization for persistent acquisition was unverified."
+  },
+  "network_controls": [
+    {"url": "https://www.msrt.ir/robots.txt", "time_utc": "2026-12-12T09:48:12.056923+00:00", "result": "timeout"},
+    {"url": "https://www.isna.ir/robots.txt", "time_utc": "2026-12-12T09:48:20.100303+00:00", "http_status": 200, "bytes": 2014},
+    {"url": "https://fa.wikipedia.org/robots.txt", "time_utc": "2026-12-12T09:48:23.409490+00:00", "http_status": 200, "bytes": 26352}
+  ],
+  "controlled_verification": {
+    "status": "PASS",
+    "command": ".venv/Scripts/python.exe -m unittest discover -s backend/tests -v",
+    "exit_code": 0,
+    "tests": 7,
+    "fixture_notice_jobs": [1, 2, 3],
+    "fixture_backup_restored_counts": {"opportunities": 1, "documents": 2, "jobs": 3, "moderation": 2},
+    "native_database_restart": {"status": "PASS", "command": "pg_ctl -D .local/pg -m fast -w stop; postgres -D .local/pg -h 127.0.0.1 -p 55489", "round_trip_counts": {"opportunities": 1, "documents": 2, "jobs": 3}},
+    "native_scheduler_observation": {
+      "slot_tehran": "2026-12-12T13:30:00+03:30",
+      "created_at_tehran": "2026-12-12T13:30:03.376641+03:30",
+      "worker_heartbeat_tehran": "2026-12-12T13:30:13.682877+03:30",
+      "limitation": "One timer-created cycle observed. The 30-minute cadence gate requires two."
+    },
+    "browser": {"widths": [360, 390, 768, 1024, 1440], "errors": 0, "report": "../browser/report.json"}
+  },
+  "release_gates": {
+    "multi_domain_live_discovery": "BLOCKED",
+    "live_automatic_publication": "BLOCKED",
+    "labelled_extraction_quality": "BLOCKED",
+    "wall_clock_scheduler_cadence": "NOT RUN",
+    "security_release_review": "NOT RUN",
+    "compose_startup": "BLOCKED"
+  },
+  "provider": {"brave": "disabled", "requests": 0, "paid_cost": 0},
+  "human_report": "../../docs/acceptance.md"
+}

@@ -1,0 +1,12 @@
+{
+  "external_installed": [],
+  "repo_local": [
+    "docs/skills/persian-discovery/SKILL.md",
+    "docs/skills/persian-evidence/SKILL.md",
+    "docs/skills/pipeline-reliability/SKILL.md",
+    "docs/skills/persian-rtl-qa/SKILL.md",
+    "docs/skills/live-verification/SKILL.md"
+  ],
+  "activation": "manual",
+  "audit": "docs/skills-audit.md"
+}

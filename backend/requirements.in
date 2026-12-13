@@ -1,0 +1,9 @@
+beautifulsoup4
+defusedxml
+fastapi
+jdatetime
+psycopg2-binary
+pypdf
+sqlalchemy
+tzdata
+uvicorn

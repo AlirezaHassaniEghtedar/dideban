@@ -1,0 +1,67 @@
+x-app: &app
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment:
+    DATABASE_URL: postgresql+psycopg2://dideban:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/dideban
+    DIDEBAN_ADMIN_TOKEN: ${DIDEBAN_ADMIN_TOKEN:-}
+    DIDEBAN_CRAWLER_CONTACT: ${DIDEBAN_CRAWLER_CONTACT:-}
+    BRAVE_ENABLED: ${BRAVE_ENABLED:-0}
+    BRAVE_STORAGE_AUTHORIZED: ${BRAVE_STORAGE_AUTHORIZED:-0}
+    BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
+    BRAVE_DAILY_REQUEST_LIMIT: ${BRAVE_DAILY_REQUEST_LIMIT:-0}
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: dideban
+      POSTGRES_DB: dideban
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, dideban, -d, dideban]
+      interval: 4s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    command: [python, -m, app.cli, migrate]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    <<: *app
+    command: [python, -m, uvicorn, app.main:app, --host, 0.0.0.0, --port, "8080"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 384m
+  worker:
+    <<: *app
+    command: [python, -m, app.cli, worker]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 512m
+  beat:
+    <<: *app
+    command: [python, -m, app.cli, beat]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 256m
+volumes:
+  pgdata:
