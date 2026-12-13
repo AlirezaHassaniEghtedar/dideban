@@ -1,5 +1,26 @@
 # Acceptance record
 
+## Repair verification — 2026-12-13, Asia/Tehran
+
+| Gate | Status | Evidence |
+| --- | --- | --- |
+| Regression reproduction | FAIL before fixes | On the original code, the added regression cases produced four failures and four errors. The PostgreSQL scheduler queued two of four jittered slots. |
+| Native backend and PostgreSQL | PASS | `python -m pytest -q` on a disposable PostgreSQL 17 database reported **18 passed, 8 subtests passed**. It covers four of four jittered slots, lease recovery, retry cooldown, source scope edits, moderation and public API. |
+| TLS fetch harness | PASS | Real local HTTPS using a temporary OpenSSL certificate trusted only by the test. The check exercised missing robots, a same-origin redirect, gzip and the decoded-size cap. DNS lookup was stubbed to the local fixture. |
+| Lint and browser | PASS | `python -m ruff check backend scripts/verify` reported `All checks passed!`. Chromium checked public RTL at 360, 390, 768, 1024 and 1440 px and authenticated admin at 1440 px, with zero captured errors. [Browser report](../artifacts/browser/report.json) |
+| Native backup and restore | PASS | The new PowerShell scripts restored into a fresh PostgreSQL database. Returned counts were `2\|1\|2` for sources, opportunities and moderation records, respectively. These are fixture rows. |
+| Wheel locks | PASS | `pip install --target … --platform … --require-hashes` installed all 23 Linux wheels separately for AMD64 and ARM64. This verifies hashes and wheel resolution on Windows. Linux execution and image builds remain unverified. The previous Windows hash lock remains in use. |
+| Live connection and feed probes | PASS | Four of five robots endpoints returned HTTP 200. Two robots-checked feeds returned HTTP 200 and yielded 31 and 100 distinct links, respectively. The second count reached the parser cap. These probes stored response metadata only. |
+| Five-host approved live smoke and publication | BLOCKED | `live_smoke.py --live` returned `fewer_than_five_reviewed_sources` and exit 2. The catalog has five disabled leads, zero fully reviewed hosts, zero persisted live notice documents, zero live review items and zero published live opportunities. Publisher authorization for ongoing acquisition and evidence retention is outstanding. |
+| Labelled real corpus | BLOCKED | `score_corpus.py artifacts/benchmark/corpus.json .local/captures` returned `fewer_than_50_distinct_labelled_documents` and exit 2. This run has zero independently labelled permitted documents. |
+| Compose readiness and crawl | BLOCKED | `docker compose version` returned `CommandNotFoundException`. The Compose smoke script returned `BLOCKED: Docker executable is unavailable.` |
+| Paid provider calls | NOT RUN | Brave and Tavily remained disabled. No API calls were made and no paid costs were incurred. |
+| Full security and scheduler cadence | NOT RUN | The defensive tests are controlled. The slow-body and DNS-rebinding scenarios and two real half-hour invocations remain unverified. |
+
+The [repair manifest](../artifacts/live-verification/repair-2026-12-13.json) records HTTP timestamps, response hashes and blockers. The remaining product work includes authorized live acquisition, optical character recognition, calibrated cross-format deduplication and deployment security checks.
+
+## Baseline verification — 2026-12-12
+
 Recorded on 2026-12-12 in Asia/Tehran. The [manifest](../artifacts/live-verification/manifest.json) lists commands, timestamps and evidence. Release gates below carry their own status.
 
 | Criterion | Status | Observed outcome |

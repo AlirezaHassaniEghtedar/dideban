@@ -7,9 +7,11 @@ if errorlevel 1 (
     exit /b 1
 )
 if not exist .env (
-    echo Copy .env.example to .env and set POSTGRES_PASSWORD.
+    echo Run: powershell -File scripts\make_env.ps1 -Contact YOUR_EMAIL
     exit /b 1
 )
+powershell -NoProfile -File scripts\make_env.ps1 -Check
+if errorlevel 1 exit /b 1
 docker compose up --build -d
 if errorlevel 1 exit /b 1
 docker compose ps

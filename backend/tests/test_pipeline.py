@@ -149,3 +149,13 @@ class PipelineTest(unittest.TestCase):
                 self.assertEqual(execute(conn, """
                     SELECT count(*) FROM jobs WHERE source_id=:id AND slot>=:start AND kind='index'
                 """, id=source, start=boundary).scalar(), 4)
+            same_slot = boundary + timedelta(hours=2)
+            with db.begin() as conn:
+                execute(conn, "UPDATE sources SET next_due=:due WHERE id=:id",
+                        due=same_slot + timedelta(seconds=5), id=source)
+            self.assertTrue(schedule(db, same_slot + timedelta(seconds=1)))
+            self.assertFalse(schedule(db, same_slot + timedelta(seconds=6)))
+            with db.connect() as conn:
+                self.assertEqual(execute(conn, """
+                    SELECT count(*) FROM jobs WHERE source_id=:id AND slot=:slot AND kind='index'
+                """, id=source, slot=same_slot).scalar(), 1)

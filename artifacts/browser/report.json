@@ -41,5 +41,10 @@
       "screenshot": "artifacts\\browser\\empty-1440.png"
     }
   ],
+  "admin": {
+    "status": "loaded",
+    "width": 1440,
+    "screenshot": "artifacts\\browser\\admin-1440.png"
+  },
   "errors": []
 }

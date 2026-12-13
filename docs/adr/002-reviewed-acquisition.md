@@ -1,0 +1,7 @@
+# ADR 002 — Bounded reviewed acquisition
+
+The acquisition path retains FastAPI, PostgreSQL and server-rendered HTML. A successful robots policy or explicit 404/410 is cached by HTTPS host and product token for 24 hours. Temporary failures defer the document. Robots redirects may use the same host or its `www` alias. Document redirects are checked against the reviewed host and paths on every hop. TLS sockets connect to an address from the inspected DNS results and retry the remaining validated addresses on connection failure. Both compressed input and decoded output are capped. [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html)
+
+The HTML parser uses BeautifulSoup and explicit publisher layout landmarks, then a text-block fallback. The existing dependency supports this increment without adding a downloader or article model. Synthetic WordPress, Joomla and university fixtures exercise the selectors. Calibration against independent real publisher captures remains required. The extracted deadline quote comes from an exact slice of the parsed line. Partial dates remain review evidence. Labeled city, degree, major and durations retain their supporting lines.
+
+The catalog adds disabled leads idempotently. Changes to permission and scope are operator-reviewed and survive subsequent migrations. Identical same-source responses can share a canonical opportunity with durable document observations. Trigram similarity surfaces pairs for review. Automatic cross-format merging awaits evaluation against labelled duplicates and different cycles.

@@ -1,6 +1,9 @@
 const form = document.querySelector("#source-form");
 const message = document.querySelector("#admin-message");
 let selectedSource = null;
+const tehranTime = new Intl.DateTimeFormat("fa-IR", {
+  dateStyle: "short", timeStyle: "short", timeZone: "Asia/Tehran",
+});
 
 async function api(path, method = "GET", data = undefined) {
   const response = await fetch("/api/v1/admin" + path, {
@@ -60,12 +63,15 @@ async function refresh() {
   }
   const get = id => document.getElementById(id);
   const unknown = "ثبت نشده";
-  item(get("health"), `صف: ${JSON.stringify(status.queue)} | قدیمی‌ترین کار آماده: ${status.oldest_due_job ?? unknown}`);
-  item(get("health"), `زمان‌بند: ${status.beat_heartbeat ?? unknown} | پردازشگر: ${status.worker_heartbeat ?? unknown}`);
+  const stamp = value => value ? tehranTime.format(new Date(value)) : unknown;
+  const labels = {queued: "در صف", running: "در حال اجرا", done: "تکمیل", failed: "ناموفق"};
+  const queue = Object.entries(labels).map(([state, label]) => `${label}: ${status.queue[state] ?? 0}`).join(" · ");
+  item(get("health"), `${queue} | قدیمی‌ترین کار آماده: ${stamp(status.oldest_due_job)}`);
+  item(get("health"), `زمان‌بند: ${stamp(status.beat_heartbeat)} | پردازشگر: ${stamp(status.worker_heartbeat)}`);
   for (const source of status.sources) {
     const row = item(get("sources"), `${source.host} · ${source.enabled ? "فعال" : "غیرفعال"} · `
-      + `تلاش: ${source.last_attempt ?? unknown} · موفق: ${source.last_success ?? unknown} · `
-      + `نوبت: ${source.next_due} · خطای اخیر: ${source.last_error ?? "—"}`);
+      + `تلاش: ${stamp(source.last_attempt)} · موفق: ${stamp(source.last_success)} · `
+      + `نوبت: ${source.enabled ? stamp(source.next_due) : "—"} · خطای اخیر: ${source.last_error ?? "—"}`);
     button(row, "ویرایش", () => edit(source));
     if (source.policy_status === "approved") button(row, source.enabled ? "غیرفعال‌سازی" : "فعال‌سازی", async () => {
       await api(`/sources/${source.id}`, "PUT", { ...source, enabled: !source.enabled });

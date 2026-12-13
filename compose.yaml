@@ -1,15 +1,23 @@
 x-app: &app
+  init: true
+  stop_grace_period: 30s
   build:
     context: .
     dockerfile: backend/Dockerfile
   environment:
     DATABASE_URL: postgresql+psycopg2://dideban:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres/dideban
-    DIDEBAN_ADMIN_TOKEN: ${DIDEBAN_ADMIN_TOKEN:-}
-    DIDEBAN_CRAWLER_CONTACT: ${DIDEBAN_CRAWLER_CONTACT:-}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    DIDEBAN_VALIDATE_ENV: "1"
+    DIDEBAN_ADMIN_TOKEN: ${DIDEBAN_ADMIN_TOKEN:?Set DIDEBAN_ADMIN_TOKEN in .env}
+    DIDEBAN_CRAWLER_CONTACT: ${DIDEBAN_CRAWLER_CONTACT:?Set DIDEBAN_CRAWLER_CONTACT in .env}
     BRAVE_ENABLED: ${BRAVE_ENABLED:-0}
     BRAVE_STORAGE_AUTHORIZED: ${BRAVE_STORAGE_AUTHORIZED:-0}
     BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
     BRAVE_DAILY_REQUEST_LIMIT: ${BRAVE_DAILY_REQUEST_LIMIT:-0}
+    TAVILY_ENABLED: ${TAVILY_ENABLED:-0}
+    TAVILY_STORAGE_AUTHORIZED: ${TAVILY_STORAGE_AUTHORIZED:-0}
+    TAVILY_SEARCH_API_KEY: ${TAVILY_SEARCH_API_KEY:-}
+    TAVILY_DAILY_REQUEST_LIMIT: ${TAVILY_DAILY_REQUEST_LIMIT:-0}
 
 services:
   postgres:
@@ -55,6 +63,11 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 512m
+    healthcheck:
+      test: [CMD, python, -m, app.cli, check-health, worker]
+      interval: 15s
+      timeout: 6s
+      retries: 4
   beat:
     <<: *app
     command: [python, -m, app.cli, beat]
@@ -63,5 +76,10 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 256m
+    healthcheck:
+      test: [CMD, python, -m, app.cli, check-health, beat]
+      interval: 10s
+      timeout: 6s
+      retries: 4
 volumes:
   pgdata:

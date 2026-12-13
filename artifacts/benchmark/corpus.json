@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "status": "BLOCKED",
+  "reason": "No authorized captures with independent human labels are available for this run.",
+  "documents": []
+}

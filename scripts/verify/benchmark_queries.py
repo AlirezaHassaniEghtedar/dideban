@@ -1,10 +1,9 @@
 """Freeze the current planner as a set for later human labelling."""
-from datetime import date
 import json
 import sys
+from datetime import date
 
 from app.discovery import plan
-
 
 today = date.fromisoformat(sys.argv[1])
 print(json.dumps({

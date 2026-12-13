@@ -76,3 +76,27 @@ footer { font-size: .8rem; color: var(--muted); }
   .search { grid-template-columns: 2fr 1fr 1fr 1fr auto; }
   .search .wide { grid-column: auto; }
 }
+.detail #source-form {
+  display: grid;
+  gap: .9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  padding: 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.detail #source-form :is(h3, p) { grid-column: 1 / -1; margin: 0; }
+.detail #source-form label { display: flex; gap: .35rem; flex-direction: column; }
+.detail #source-form label:has(input[type="checkbox"]) {
+  align-items: center;
+  flex-direction: row;
+}
+.detail #source-form input[type="checkbox"] {
+  inline-size: 1.1rem;
+  min-block-size: 1.1rem;
+  margin-inline: .25rem;
+}
+.detail :is(#sources, #jobs, #candidates, #review) li {
+  margin-block: .7rem;
+  overflow-wrap: anywhere;
+}

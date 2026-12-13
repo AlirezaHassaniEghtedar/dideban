@@ -1,11 +1,10 @@
 """One read-only policy probe per supplied HTTPS robots.txt endpoint."""
-from datetime import datetime, timezone
 import json
 import sys
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from app.net import FetchError, canonical, request
-
 
 for raw in sys.argv[1:]:
     url = canonical(raw)

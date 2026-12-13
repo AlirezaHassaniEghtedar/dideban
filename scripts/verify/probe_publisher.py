@@ -3,11 +3,9 @@ import json
 import sys
 from urllib.parse import urlsplit
 
-from bs4 import BeautifulSoup
-
 from app.net import FetchError, canonical, fetch
 from app.processing import links
-
+from bs4 import BeautifulSoup
 
 entry = canonical(sys.argv[1])
 u = urlsplit(entry)

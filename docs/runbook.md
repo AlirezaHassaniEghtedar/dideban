@@ -1,5 +1,29 @@
 # Dideban runbook
 
+## Verify this revision
+
+On Windows, create an empty PostgreSQL database whose name starts with `dideban_test`. Set `DIDEBAN_TEST_DATABASE_URL` to that database and install the dev requirements. If OpenSSL is installed outside PATH, set `DIDEBAN_TEST_OPENSSL` to its executable to include the disposable HTTPS test.
+
+```powershell
+python -m pip install --require-hashes -r backend/requirements.windows.lock
+python -m pip install -r backend/requirements-dev.txt
+python -m ruff check backend scripts/verify
+python -m pytest -q
+powershell -File scripts/verify/compose_smoke.ps1 -SourceId 1
+```
+
+Replace the sample source ID with one reviewed and enabled in your environment. The smoke script verifies startup and waits for a durable scoped job. Review the public API and publication queue for the resulting evidence. The Windows and Linux dependency locks target Python 3.13.
+
+For the live smoke, use a fresh PostgreSQL database whose name starts with `dideban_live_smoke`. Set `DATABASE_URL` and `DIDEBAN_CRAWLER_CONTACT`, then run:
+
+```powershell
+$env:PYTHONPATH = 'backend'
+python scripts/verify/live_smoke.py --live
+python scripts/verify/score_corpus.py artifacts/benchmark/corpus.json .local/captures
+```
+
+The smoke imports approved catalog entries. It exits 2 when fewer than five reviewed origins are available. The scorer requires 50 independently labelled, authorized documents, each with `url`, `media_type`, `sha256`, `fetched_at`, `relevant`, `primary` and an ISO `deadline` or null. Place the authorized bodies in the private capture directory under their SHA-256 names.
+
 ## Container operations
 
 ```powershell
@@ -29,7 +53,7 @@ $env:DATABASE_URL = '<local test PostgreSQL URL using postgresql+psycopg2>'
 
 For native scheduling, use the same environment in two terminals and run `python -m app.cli beat` and `python -m app.cli worker` with the project interpreter. A worker lock allows one acquisition worker. Run one scheduler. It records one durable cycle per 30-minute UTC slot. Check consecutive start slots using `SELECT slot, created_at FROM cycles ORDER BY slot DESC LIMIT 3;`.
 
-In a separate shell, set `DIDEBAN_TEST_DATABASE_URL` to the fresh fixture database URL, then run `.venv/Scripts/python.exe -m unittest discover -s backend/tests -v`. Configure Playwright and Chromium in a development environment to run `python scripts/verify/browser.py`. Set `DIDEBAN_VERIFY_URL` to the empty instance being tested.
+In a separate shell, set `DIDEBAN_TEST_DATABASE_URL` to the fresh fixture database URL, then run `.venv/Scripts/python.exe -m pytest -q`. Configure Playwright and Chromium in a development environment to run `python scripts/verify/browser.py`. Set `DIDEBAN_VERIFY_URL` to the empty instance being tested and optionally set `DIDEBAN_VERIFY_ADMIN_TOKEN` for the authenticated screenshot. The browser script writes only screenshots and the browser check report.
 
 ## Publisher onboarding
 

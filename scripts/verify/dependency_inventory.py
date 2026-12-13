@@ -1,7 +1,7 @@
 """Create an inventory of pinned dependencies and their declared license metadata."""
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 
 def record(entry, platform):

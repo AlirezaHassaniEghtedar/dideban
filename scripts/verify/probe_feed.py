@@ -1,13 +1,12 @@
 """Check a public RSS endpoint without retaining entries or following links."""
-from datetime import datetime, timezone
-from hashlib import sha256
 import json
 import sys
+from datetime import datetime, timezone
+from hashlib import sha256
 from urllib.parse import urlsplit
 
 from app.net import FetchError, canonical, fetch
 from app.processing import document
-
 
 entry = canonical(sys.argv[1])
 u = urlsplit(entry)
