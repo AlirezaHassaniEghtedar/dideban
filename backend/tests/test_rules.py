@@ -1,3 +1,4 @@
+import os
 import socket
 import unittest
 from importlib.util import find_spec
@@ -79,7 +80,9 @@ class RulesTest(unittest.TestCase):
         page[NameObject("/Contents")] = writer._add_object(stream)
         handle = BytesIO()
         writer.write(handle)
-        title, lines, _, route = document("https://example.org/sample.pdf", "application/pdf", handle.getvalue())
+        with patch.dict(os.environ):
+            os.environ.pop("PYTHONPATH", None)
+            title, lines, _, route = document("https://example.org/sample.pdf", "application/pdf", handle.getvalue())
         self.assertEqual((title, lines, route), ("Synthetic PDF", ["Synthetic PDF"], "pdf"))
 
 

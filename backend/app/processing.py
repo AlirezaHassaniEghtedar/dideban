@@ -5,6 +5,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import date
+from pathlib import Path
 from urllib.parse import unquote, urljoin
 
 import jdatetime
@@ -130,7 +131,8 @@ def document(url, content_type, body):
         return clean(title)[:250], lines, urls, "link"
     if content_type == "application/pdf":
         try:
-            result = subprocess.run([sys.executable, "-m", "app.pdf_text"], input=body,
+            helper = Path(__file__).resolve().with_name("pdf_text.py")
+            result = subprocess.run([sys.executable, str(helper)], input=body,
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     timeout=12, check=True)
         except subprocess.TimeoutExpired:
